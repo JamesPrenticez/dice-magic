@@ -1,0 +1,654 @@
+openapi: 3.0.3
+info:
+  title: Dice Magic — Mock Game Server
+  version: 0.0.0
+  description: >
+    Development game server. Server-authoritative for sessions, balances, RNG,
+    outcomes and payouts. Only the endpoints the template implements
+    are listed here.
+servers:
+  - url: http://127.0.0.1:4201
+
+tags:
+  - name: health
+  - name: session
+  - name: game
+  - name: seed
+  - name: operator
+  - name: debug
+
+paths:
+  /api/health:
+    get:
+      tags: [health]
+      summary: Liveness probe
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  uptime: { type: number, example: 12.34 }
+
+  /api/session:
+    post:
+      tags: [session]
+      summary: Create a session (unauthenticated)
+      description: >
+        Performs a real HMAC-SHA256-signed round-trip to POST /operator/launch,
+        then mints a session token bound to a fresh development wallet.
+      responses:
+        "200":
+          description: Session created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessionToken, playerId, currency, balance]
+                properties:
+                  sessionToken: { type: string, format: uuid }
+                  playerId: { type: string, example: dev-player-1 }
+                  currency: { type: string, example: USD }
+                  balance:
+                    type: string
+                    description: Decimal string, never a float.
+                    example: "1000.00"
+        "502":
+          $ref: "#/components/responses/Error"
+
+  /api/session/refresh:
+    post:
+      tags: [session]
+      summary: Rotate the session token
+      description: >
+        Each token refreshes at most once — the old token is invalidated
+        immediately, not given a grace period.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: New session token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessionToken, playerId, currency, balance]
+                properties:
+                  sessionToken: { type: string, format: uuid }
+                  playerId: { type: string, example: dev-player-1 }
+                  currency: { type: string, example: USD }
+                  balance: { type: string, example: "1000.00" }
+        "401":
+          $ref: "#/components/responses/Error"
+
+  /api/game/balance:
+    get:
+      tags: [game]
+      summary: Authoritative live balance
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Balance
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [balance, currency]
+                properties:
+                  balance: { type: string, example: "1000.00" }
+                  currency: { type: string, example: USD }
+        "401":
+          $ref: "#/components/responses/Error"
+
+  /api/game/current:
+    post:
+      tags: [game]
+      summary: Balance plus any in-progress round to resume
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [balance, currency, active]
+                properties:
+                  balance: { type: string, example: "1000.00" }
+                  currency: { type: string, example: USD }
+                  active:
+                    type: boolean
+                    description: True when a round is open and resumable.
+                  roundId: { type: string }
+                  stake:
+                    type: string
+                    description: >
+                      The open round's stake — present only when active. The
+                      outcome and payout are deliberately withheld
+                      here; call GET /api/game/round/{id} for the full result
+                      to resume presentation from.
+                    example: "1.00"
+        "401":
+          $ref: "#/components/responses/Error"
+
+  /api/game/play:
+    post:
+      tags: [game]
+      summary: The single game-action envelope — start a round or complete one
+      description: >
+        message must contain exactly one of start|complete. start opens a
+        round at a stake: the server rolls the round's outcome now, and the
+        stake is debited immediately. The
+        round pays stake × the outcome's multiplier. complete settles an open
+        round (the payout is credited now).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message:
+                  oneOf:
+                    - type: object
+                      required: [start]
+                      properties:
+                        start:
+                          type: object
+                          required: [stake]
+                          properties:
+                            stake:
+                              type: string
+                              description: Decimal string within the server's stake limits.
+                              example: "1.00"
+                    - type: object
+                      required: [complete]
+                      properties:
+                        complete:
+                          type: object
+                          required: [roundId]
+                          properties:
+                            roundId: { type: string }
+      responses:
+        "200":
+          description: Round result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, roundId]
+                properties:
+                  message: { $ref: "#/components/schemas/RoundResult" }
+                  roundId: { type: string }
+        "400":
+          $ref: "#/components/responses/Error" # invalid_message | invalid_bet | insufficient_balance
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error" # round_not_found
+        "409":
+          $ref: "#/components/responses/Error" # round_already_started | round_already_completed
+
+  /api/game/round/{id}:
+    get:
+      tags: [game]
+      summary: Full detail for one round
+      description: >
+        Always full detail, regardless of status — unlike
+        POST /api/game/current, an open round is not redacted here.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Round detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [roundId, status, stake, outcome, payout, seed]
+                properties:
+                  roundId: { type: string }
+                  status: { type: string, enum: [open, completed] }
+                  stake: { type: string, example: "1.00" }
+                  outcome: { $ref: "#/components/schemas/Outcome" }
+                  payout: { $ref: "#/components/schemas/PayoutResult" }
+                  seed: { $ref: "#/components/schemas/RoundSeed" }
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/game/verify:
+    post:
+      tags: [game]
+      summary: Recompute a past round from its seed triple (provably fair)
+      description: >
+        Stateless. Supply the revealed serverSeed (from POST /api/seed/reveal)
+        plus the clientSeed and nonce recorded with the round, and
+        compare the returned outcome to what that round paid out.
+        Same inputs always yield the same round — that is the proof. Rounds
+        pinned with a forced outcome (dev only) will not match by design.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [serverSeed, clientSeed, nonce]
+              properties:
+                serverSeed: { type: string }
+                clientSeed: { type: string }
+                nonce: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: Recomputed outcome
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [serverSeedHash, clientSeed, nonce, outcome]
+                properties:
+                  serverSeedHash: { type: string, description: SHA-256 of the supplied serverSeed. }
+                  clientSeed: { type: string }
+                  nonce: { type: integer }
+                  outcome: { $ref: "#/components/schemas/Outcome" }
+        "400":
+          $ref: "#/components/responses/Error" # invalid_verify_request
+        "401":
+          $ref: "#/components/responses/Error"
+
+  /api/game/history:
+    get:
+      tags: [game]
+      summary: Recent completed rounds, newest first
+      description: Full list, no pagination.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Round history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rounds]
+                properties:
+                  rounds:
+                    type: array
+                    items: { $ref: "#/components/schemas/HistoryEntry" }
+        "401":
+          $ref: "#/components/responses/Error"
+
+  /api/seed/current:
+    post:
+      tags: [seed]
+      summary: Active seed context
+      description: Hashed server seed, current client seed, and the nonce the next round will use.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current seed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeedContext" }
+        "401":
+          $ref: "#/components/responses/Error"
+
+  /api/seed/upcoming:
+    post:
+      tags: [seed]
+      summary: Hash of the next server seed
+      description: >
+        Committed now, becomes the active server seed after the next rotate.
+        Lets the player pin the commitment before it is in play.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Next server seed commitment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [serverSeedHash]
+                properties:
+                  serverSeedHash: { type: string }
+        "401":
+          $ref: "#/components/responses/Error"
+
+  /api/seed/rotate:
+    post:
+      tags: [seed]
+      summary: Rotate to the next server seed
+      description: >
+        Moves the current server seed into the revealed list, switches to the
+        pre-committed next one, and resets the nonce to 0. An optional new
+        client seed can be supplied; otherwise a fresh random one is generated.
+        Rejected while a round is open.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                clientSeed: { type: string, maxLength: 256 }
+      responses:
+        "200":
+          description: New seed context
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeedContext" }
+        "400":
+          $ref: "#/components/responses/Error" # invalid_seed_request
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error" # round_in_progress
+
+  /api/seed/reveal:
+    post:
+      tags: [seed]
+      summary: Reveal the most recently rotated-away seed pair
+      description: >
+        Returns the previous server seed in full, with its hash, client seed
+        and final nonce, so every outcome rolled under it can be re-derived
+        via POST /api/game/verify.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Revealed seed pair
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [serverSeed, serverSeedHash, clientSeed, nonce]
+                properties:
+                  serverSeed: { type: string }
+                  serverSeedHash: { type: string }
+                  clientSeed: { type: string }
+                  nonce: { type: integer }
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error" # nothing_to_reveal
+
+  /api/debug/state:
+    get:
+      tags: [debug]
+      summary: Current debug overrides
+      description: >
+        Development only — this route (and every /api/debug/* route) is not
+        registered when NODE_ENV=production. Unauthenticated by design: the
+        client gates these behind VITE_DEBUG, not the bearer token.
+      responses:
+        "200":
+          description: Debug state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DebugState" }
+
+  /api/debug/force-outcome:
+    post:
+      tags: [debug]
+      summary: Pin the next rounds to one multiplier (dev only)
+      description: >
+        Pins every round to one multiplier from the game's outcome table.
+        The roll is skipped, so the round will not match POST /api/game/verify.
+        An empty body clears the
+        override.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                multiplier: { type: string, description: A multiplier from the outcome table., example: "10.00" }
+      responses:
+        "200":
+          description: Updated debug state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DebugState" }
+        "400":
+          $ref: "#/components/responses/Error" # invalid_debug_request
+
+  /api/debug/simulate:
+    post:
+      tags: [debug]
+      summary: Arm simulated latency / errors (dev only)
+      description: >
+        Only the provided fields change. Applies to every non-debug request;
+        /api/debug/* itself is exempt so the controls stay reachable.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                latencyMs: { type: number, minimum: 0, example: 250 }
+                errorRate:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+                  description: Probability each request fails with a simulated 500.
+      responses:
+        "200":
+          description: Updated debug state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DebugState" }
+        "400":
+          $ref: "#/components/responses/Error" # invalid_debug_request
+
+  /api/debug/reset-balance:
+    post:
+      tags: [debug]
+      summary: Reset every dev wallet (dev only)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                balance:
+                  type: string
+                  description: Decimal string. Defaults to the configured starting balance.
+                  example: "1000.00"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+        "400":
+          $ref: "#/components/responses/Error" # invalid_debug_request
+
+  /api/debug/reset-session:
+    post:
+      tags: [debug]
+      summary: Drop every session + round (dev only)
+      description: >
+        Every token goes dead; the client's next call 401s and it re-launches.
+        Also clears any forced outcome and simulation settings.
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+
+  /operator/launch:
+    post:
+      tags: [operator]
+      summary: Operator side of the launch handshake (internal)
+      description: >
+        Called by POST /api/session over real HTTP. Requires the X-Operator-ID,
+        X-Timestamp and X-HMAC-SHA256 headers. Not called directly by the client.
+      parameters:
+        - in: header
+          name: X-Operator-ID
+          required: true
+          schema: { type: string }
+        - in: header
+          name: X-Timestamp
+          required: true
+          schema: { type: string }
+        - in: header
+          name: X-HMAC-SHA256
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [playerId]
+              properties:
+                playerId: { type: string }
+      responses:
+        "200":
+          description: Launched
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  playerId: { type: string }
+                  launched: { type: boolean }
+        "401":
+          $ref: "#/components/responses/Error"
+
+components:
+  schemas:
+    Outcome:
+      type: object
+      description: >
+        What the round paid, decided by the server when the round opens. Add the
+        game's own fields here (symbols, positions, …) alongside multiplier.
+      required: [multiplier]
+      properties:
+        multiplier:
+          type: string
+          description: Decimal string, two places, as a multiple of the stake. May be "0.00" or below "1.00".
+          example: "2.00"
+    PayoutResult:
+      type: object
+      required: [total, wagered, net]
+      properties:
+        total:
+          type: string
+          description: stake × the outcome's multiplier — what complete credits to balance.
+          example: "63.50"
+        wagered:
+          type: string
+          description: The stake — what start already debited.
+          example: "10.00"
+        net:
+          type: string
+          description: total − wagered; negative (leading "-") when the round pays less than the stake.
+          example: "53.50"
+    RoundResult:
+      type: object
+      required: [roundId, stake, outcome, payout, metadata]
+      properties:
+        roundId: { type: string }
+        stake: { type: string, example: "10.00" }
+        outcome: { $ref: "#/components/schemas/Outcome" }
+        payout: { $ref: "#/components/schemas/PayoutResult" }
+        metadata:
+          type: object
+          description: >
+            balance is always "0" here — NOT authoritative. Read balance
+            from GET /api/game/balance, or track it locally.
+          required: [balance]
+          properties:
+            balance: { type: string, example: "0" }
+    HistoryEntry:
+      type: object
+      required: [roundId, stake, outcome, payout, seed, completedAt]
+      properties:
+        roundId: { type: string }
+        stake: { type: string, example: "10.00" }
+        outcome: { $ref: "#/components/schemas/Outcome" }
+        payout: { $ref: "#/components/schemas/PayoutResult" }
+        seed: { $ref: "#/components/schemas/RoundSeed" }
+        completedAt: { type: string, format: date-time }
+    RoundSeed:
+      type: object
+      description: >
+        Provably-fair context for a round (§36). The raw server seed is
+        withheld until it is rotated away and revealed.
+      required: [serverSeedHash, clientSeed, nonce]
+      properties:
+        serverSeedHash: { type: string, description: SHA-256 of the server seed — the commitment. }
+        clientSeed: { type: string }
+        nonce: { type: integer }
+    SeedContext:
+      type: object
+      required: [serverSeedHash, clientSeed, nonce]
+      properties:
+        serverSeedHash: { type: string }
+        clientSeed: { type: string }
+        nonce: { type: integer, description: Nonce the next round will consume. }
+    DebugState:
+      type: object
+      required: [forcedOutcome, simulation]
+      properties:
+        forcedOutcome:
+          type: object
+          description: Only the forced fields are present; {} means nothing is forced.
+          properties:
+            multiplier: { type: string }
+        simulation:
+          type: object
+          required: [latencyMs, errorRate]
+          properties:
+            latencyMs: { type: number, example: 0 }
+            errorRate: { type: number, example: 0 }
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: The sessionToken returned by POST /api/session.
+  responses:
+    Error:
+      description: Structured error
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: { type: string, example: invalid_session }
+                  message: { type: string }

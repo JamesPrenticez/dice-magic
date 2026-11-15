@@ -1,0 +1,66 @@
+{
+	"editor.defaultFormatter": "esbenp.prettier-vscode",
+	"editor.formatOnSave": true,
+	"editor.codeActionsOnSave": {
+		"source.fixAll.eslint": "explicit"
+	},
+	"js/ts.suggestionActions.enabled": false,
+	"editor.tabSize": 2,
+	"editor.insertSpaces": false,
+	"editor.rulers": [120],
+	"eslint.validate": ["javascript", "javascriptreact", "typescript", "typescriptreact"],
+	"files.insertFinalNewline": true,
+	"files.trimTrailingWhitespace": true,
+	"files.associations": {
+		".prettierignore": "ignore",
+		"*.atlas": "plaintext"
+	},
+	// Keep search results and the file watcher off generated trees. server/data
+	// holds the SQLite DB, which is binary and rewritten on every server boot.
+	"search.exclude": {
+		"**/node_modules": true,
+		"**/dist": true,
+		"**/pnpm-lock.yaml": true,
+		"server/data": true,
+		"release": true,
+		"playwright-report": true,
+		"test-results": true
+	},
+	"files.watcherExclude": {
+		"**/node_modules/**": true,
+		"**/dist/**": true,
+		"**/server/data/**": true,
+		"**/test-results/**": true,
+		"**/playwright-report/**": true
+	},
+	"workbench.colorCustomizations": {
+		"activityBar.activeBackground": "#fa1b49",
+		"activityBar.activeBorder": "#e7e7e7",
+		"activityBar.background": "#fa1b49",
+		"activityBar.foreground": "#e7e7e7",
+		"activityBar.inactiveForeground": "#e7e7e799",
+		"activityBarBadge.background": "#155e02",
+		"activityBarBadge.foreground": "#e7e7e7",
+		"activityBarTop.activeBackground": "#fa1b49",
+		"activityBarTop.activeBorder": "#e7e7e7",
+		"activityBarTop.background": "#fa1b49",
+		"activityBarTop.foreground": "#e7e7e7",
+		"activityBarTop.inactiveForeground": "#e7e7e799",
+		"commandCenter.border": "#e7e7e799",
+		"commandCenter.foreground": "#e7e7e7",
+		"sash.hoverBorder": "#fa1b49",
+		"statusBar.background": "#dd0531",
+		"statusBar.debuggingBackground": "#dd0531",
+		"statusBar.debuggingForeground": "#e7e7e7",
+		"statusBar.foreground": "#e7e7e7",
+		"statusBarItem.hoverBackground": "#fa1b49",
+		"statusBarItem.remoteBackground": "#0e3e01",
+		"statusBarItem.remoteForeground": "#e7e7e7",
+		"titleBar.activeBackground": "#dd0531",
+		"titleBar.activeForeground": "#e7e7e7",
+		"titleBar.inactiveBackground": "#dd053199",
+		"titleBar.inactiveForeground": "#e7e7e799",
+		"statusBar.inactiveBackground": "#dd0531"
+	},
+	"peacock.color": "#dd0531"
+}

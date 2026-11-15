@@ -1,0 +1,73 @@
+import { Howler } from "howler";
+import { beforeEach, expect, it, vi } from "vitest";
+
+import { playMusic, playSfx, preloadSounds, setMasterVolume, setMuted, SFX, SOUND_COUNT, stopSfx } from "./sound";
+
+// A Howl that "loads" the moment something listens for it, and records what was asked of it.
+const mocks = vi.hoisted(() => {
+	const made: { src: string; loop: boolean; play: () => void; stop: () => unknown }[] = [];
+	return { made };
+});
+
+vi.mock("howler", () => {
+	class Howl {
+		src: string;
+		loop: boolean;
+		play = vi.fn();
+		stop = vi.fn(() => this);
+		fade = vi.fn();
+		volume = vi.fn(() => 1);
+		playing = vi.fn(() => false);
+		state = () => "unloaded";
+		once = (event: string, fn: () => void) => {
+			if (event === "load") fn();
+		};
+		constructor({ src, loop }: { src: string[]; loop?: boolean }) {
+			this.src = src[0];
+			this.loop = !!loop;
+			mocks.made.push(this);
+		}
+	}
+	return { Howl, Howler: { volume: vi.fn(), mute: vi.fn() } };
+});
+
+beforeEach(() => vi.clearAllMocks());
+
+it("preloadSounds waits on every sound, reporting progress up to 1", async () => {
+	const onProgress = vi.fn();
+
+	await preloadSounds(onProgress);
+
+	expect(onProgress).toHaveBeenCalledTimes(SOUND_COUNT);
+	expect(onProgress).toHaveBeenLastCalledWith(1);
+});
+
+it("playSfx restarts the sound from the top; stopSfx stops it", () => {
+	playSfx(SFX.win);
+	const win = mocks.made.find(h => h.src === SFX.win)!;
+	expect(win.stop).toHaveBeenCalled();
+	expect(win.play).toHaveBeenCalled();
+
+	stopSfx(SFX.win);
+	expect(win.stop).toHaveBeenCalledTimes(2);
+});
+
+it("mute and master volume go straight to Howler", () => {
+	setMuted(true);
+	setMasterVolume(0.4);
+
+	expect(Howler.mute).toHaveBeenCalledWith(true);
+	expect(Howler.volume).toHaveBeenCalledWith(0.4);
+});
+
+it("playMusic starts a looping track, and is a no-op when it is already the track", () => {
+	playMusic("theme.mp3");
+	const theme = mocks.made.find(h => h.src === "theme.mp3")!;
+	expect(theme.loop).toBe(true);
+	expect(theme.play).toHaveBeenCalledOnce();
+
+	playMusic("theme.mp3");
+	expect(theme.play).toHaveBeenCalledOnce();
+
+	playMusic(); // fade to silence
+});
