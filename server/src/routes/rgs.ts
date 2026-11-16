@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 
 import { type Book, pickBook } from "../books.ts";
 import { config } from "../config.ts";
-import { getForcedOutcome } from "../debug-state.ts";
+import { getForcedOutcome, onDebugReset } from "../debug-state.ts";
 import { HttpError, route } from "../http.ts";
 import { toCents } from "../money.ts";
 import { adjustBalance, getSession, type Session } from "../sessions.ts";
@@ -156,3 +156,5 @@ route("POST", "/bet/event", ctx => {
 export function clearActiveRounds(): void {
 	active.clear();
 }
+
+onDebugReset(clearActiveRounds);

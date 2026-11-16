@@ -45,8 +45,16 @@ export function getDebugState() {
 	return { forcedOutcome: forced, simulation };
 }
 
-/** Clears every debug override — used by reset-session. */
+const resetHooks: Array<() => void> = [];
+
+/** Lets a game module (rgs.ts, multiplayer/) clear its own state when reset-session drops everything. */
+export function onDebugReset(hook: () => void): void {
+	resetHooks.push(hook);
+}
+
+/** Clears every debug override and runs each module's reset hook — used by reset-session. */
 export function resetDebugState(): void {
+	for (const hook of resetHooks) hook();
 	forced = {};
 	simulation.latencyMs = 0;
 	simulation.errorRate = 0;

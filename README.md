@@ -19,24 +19,28 @@ Needs Node 24 (the server runs TypeScript natively), pnpm 10 and, to build the b
 
 ## Game modes
 
-One client codebase, two backends, chosen by `VITE_GAME_MODE` when the client is built. It is validated at boot: anything other than `single` or `multi` stops the game with an error. `src/api/index.ts` is the only place that picks the backend.
+One codebase, two games, chosen by a mode flag on each side. `VITE_GAME_MODE` is read when the client is built and `SERVER_MODE` when the server starts; both accept `single` (the default) or `multi`, and anything else stops the process with an error. Put them in the same mode: `.env.multi` sets both and is what the `:multi` scripts load.
 
-| `VITE_GAME_MODE`   | Players            | Talks to                                                                                                  | Client | Server           |
-| ------------------ | ------------------ | --------------------------------------------------------------------------------------------------------- | ------ | ---------------- |
-| `single` (default) | one, own rounds    | Stake's RGS wallet API (`src/api/stake.ts`): every bet is dealt its own book                              | done   | done (mock)      |
-| `multi`            | many, shared round | our multiplayer RGS (`src/api/multiplayer.ts`): one timed round everyone bets on, pushed over a websocket | done   | not restored yet |
+| Mode               | Players            | Client talks to                                                              | Server (`server/`)                                                          |
+| ------------------ | ------------------ | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `single` (default) | one, own rounds    | Stake's RGS wallet API (`src/api/stake.ts`): every bet is dealt its own book | `routes/rgs.ts`, the mock of Stake's RGS; needs the books in `server/data/` |
+| `multi`            | many, shared round | our multiplayer RGS (`src/api/multiplayer.ts`)                               | `src/multiplayer/`: a timed round everyone bets on, pushed over a websocket |
 
-In `multi` the dice replay for everyone, so a player who didn't bet watches the round as a spectator; the bet controls are open only during the betting window. The server for `multi` was removed when the game went single player and is tagged `multiplayer-v0`.
+In `multi` the dice replay for everyone, so a player who didn't bet watches the round as a spectator, and the bet controls are open only during the betting window. The server for `multi` is its own module (`server/src/multiplayer/`); it shares the HTTP router, sessions, wallet, physics and debug controls with the Stake mock, and never loads the Math SDK books. Its previous standalone implementation is tagged `multiplayer-v0`.
 
-Which server a build reaches:
+| Server          | When                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------ |
+| Stake RGS       | `single` in production. Stake launches the game with `?rgs_url=<host>&sessionID=<id>`; both win over config. |
+| Mock Stake RGS  | `single` in dev and e2e. No `rgs_url` in the URL, so the client uses `VITE_API_BASE_URL` (`pnpm dev`).       |
+| Multiplayer RGS | `multi` only, at `VITE_API_BASE_URL` (`pnpm dev:multi`). Launched with `?sessionToken=`.                     |
 
-| Server          | When                                                                                                           |
-| --------------- | -------------------------------------------------------------------------------------------------------------- |
-| Stake RGS       | `single` in production. Stake launches the game with `?rgs_url=<host>&sessionID=<id>`; both win over config.   |
-| Mock Stake RGS  | `single` in dev and e2e. No `rgs_url` in the URL, so the client uses `VITE_API_BASE_URL` (the `server/` mock). |
-| Multiplayer RGS | `multi` only, at `VITE_API_BASE_URL`; a `multi` build never talks to Stake. Launched with `?sessionToken=`.    |
+| Script             | What it does                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------- |
+| `pnpm dev:multi`   | Client (`vite --mode multi`) and the multiplayer server together                      |
+| `pnpm build:multi` | Production build in multi mode, into `dist-multi/`                                    |
+| `pnpm e2e:multi`   | Playwright against `pnpm dev:multi`: a bettor and a spectator watching the same round |
 
-The mode is baked into the build, so a single-player and a multiplayer deployment are two builds of the same source.
+The mode is baked into the client build, so a single-player and a multiplayer deployment are two builds of the same source.
 
 ## Starting a new game
 
@@ -65,7 +69,8 @@ src/                 the client — nine closed directories (see .claude/docs/AN
   api/               the only code that knows the backends' wire shapes (stake.ts, multiplayer.ts)
   components/        one directory per component; `system/` holds the headless controllers
   game-ui/           the vendored UI kit (buttons, inputs, modal, …) and its design tokens
-server/              the mock RGS: /wallet/* API, Math SDK book picking, physics sim, debug controls, openapi.yaml
+server/              the mock RGS: /wallet/* API, Math SDK book picking, physics sim, debug controls, openapi.yaml;
+                     multiplayer/ is the multiplayer RGS (SERVER_MODE=multi)
 math/                the vendored Stake Math SDK and our game (games/dice_magic)
 e2e/                 Playwright specs
 docs/                architecture and the new-game checklist

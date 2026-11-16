@@ -4,10 +4,8 @@
 // production at all.
 //
 // Covers: force the winning colour, reset balance, reset session, simulated
-// latency/errors. Deterministic seeded outcomes are the provably-fair RNG
-// instead — see server/src/rng.ts and the /api/seed/* endpoints.
+// latency/errors. Each game module clears its own rounds on reset-session via onDebugReset (debug-state.ts).
 
-import { clearActiveRounds } from "./rgs.ts";
 import { config } from "../config.ts";
 import { getDebugState, resetDebugState, setForcedOutcome, setSimulation } from "../debug-state.ts";
 import { HttpError, route } from "../http.ts";
@@ -82,7 +80,6 @@ if (config.debugControls) {
 	// Drops every session + round + debug override. The client's token dies and it re-launches.
 	route("POST", "/api/debug/reset-session", () => {
 		resetSessions();
-		clearActiveRounds();
 		resetDebugState();
 		return { ok: true };
 	});
