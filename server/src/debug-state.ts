@@ -6,9 +6,11 @@
 // Kept deliberately dumb: it stores loosely-typed values and validates
 // nothing. routes/debug.ts owns validation; rounds.ts and http.ts read these.
 
-/** A forced outcome: pins the next rounds to one multiplier from the table. */
+/** A forced outcome: pins the next rounds to one multiplier from the table (legacy) and/or one winning colour. */
 export interface ForcedOutcome {
 	multiplier?: string;
+	/** Dice Magic: re-roll with fresh seeds (so the round will not verify) until this colour is the sole winner. */
+	winner?: string;
 }
 
 interface Simulation {
