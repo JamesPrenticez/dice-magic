@@ -38,6 +38,8 @@ export interface BetView {
 	colour: Colour;
 	stake: string;
 	status: BetStatus;
+	/** What the bet pays if its colour wins alone — the server's figure, so the client never needs the odds. */
+	potentialPayout: string;
 	/** Present once the round has settled: 0.00 for a loss, the stake for a refund. */
 	payout?: string;
 }
@@ -67,6 +69,15 @@ export interface RoundSnapshot {
 	/** Dev only: a forced winner re-rolled the seed, so this round will not verify against its commitment. */
 	forced?: boolean;
 }
+
+/** One settled bet in a player's history. */
+export interface HistoryEntry extends BetView {
+	number: number;
+	winners: Colour[];
+	completedAt: string;
+}
+
+const HISTORY_LIMIT = 50;
 
 export type RoundEvent = { kind: "state" | "settled"; round: RoundSnapshot };
 type Roll = (number: number, serverSeed: string) => { outcome: DiceOutcome; playback: DicePlayback };
@@ -127,12 +138,16 @@ interface LiveRound {
 }
 
 export function createRoundLoop(opts: { timing?: Partial<Timing>; roll?: Roll } = {}) {
-	const timing = { ...TIMING, ...opts.timing };
+	// Read on each use, so a test can adjust the shared TIMING before starting the singleton loop.
+	const timing = () => ({ ...TIMING, ...opts.timing });
 	const roll = opts.roll ?? defaultRoll;
 	const listeners = new Set<(e: RoundEvent) => void>();
 	let round: LiveRound;
 	let number = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	/** Settled rounds, newest first, without the (large) playback — for audit lookups by id. */
+	const past: RoundSnapshot[] = [];
+	const history = new Map<string, HistoryEntry[]>(); // playerId → newest first
 
 	const emit = (kind: RoundEvent["kind"]) => {
 		const event = { kind, round: snapshot() };
@@ -172,14 +187,14 @@ export function createRoundLoop(opts: { timing?: Partial<Timing>; roll?: Roll } 
 			id: randomUUID(),
 			number,
 			phase: "betting",
-			deadline: Date.now() + timing.betting,
+			deadline: Date.now() + timing().betting,
 			serverSeed,
 			serverSeedHash: hashSeed(serverSeed),
 			forced: false,
 			bets: new Map()
 		};
 		emit("state");
-		after(timing.betting, lock);
+		after(timing().betting, lock);
 	}
 
 	function lock() {
@@ -198,7 +213,7 @@ export function createRoundLoop(opts: { timing?: Partial<Timing>; roll?: Roll } 
 		const now = Date.now();
 		round.outcome = rolled.outcome;
 		round.playback = rolled.playback;
-		round.playbackStartsAt = now + timing.announce;
+		round.playbackStartsAt = now + timing().announce;
 		round.phase = "playing";
 		round.deadline = round.playbackStartsAt + Math.ceil(rolled.playback.duration * 1000);
 		emit("state");
@@ -208,9 +223,23 @@ export function createRoundLoop(opts: { timing?: Partial<Timing>; roll?: Roll } 
 	function settle() {
 		settleBets([...round.bets.values()], (round.outcome as DiceOutcome).winners);
 		round.phase = "results";
-		round.deadline = Date.now() + timing.results;
+		round.deadline = Date.now() + timing().results;
+		const done = snapshot();
+		past.unshift({ ...done, playback: undefined });
+		past.length = Math.min(past.length, HISTORY_LIMIT);
+		for (const [playerId, bet] of round.bets) {
+			const entries = history.get(playerId) ?? [];
+			entries.unshift({
+				...view(bet),
+				number: round.number,
+				winners: (round.outcome as DiceOutcome).winners,
+				completedAt: new Date().toISOString()
+			});
+			entries.length = Math.min(entries.length, HISTORY_LIMIT);
+			history.set(playerId, entries);
+		}
 		emit("settled");
-		after(timing.results, openBetting);
+		after(timing().results, openBetting);
 	}
 
 	function view(bet: Bet): BetView {
@@ -219,7 +248,8 @@ export function createRoundLoop(opts: { timing?: Partial<Timing>; roll?: Roll } 
 			roundId: round.id,
 			colour: bet.colour,
 			stake: fromCents(bet.stakeCents),
-			status: bet.status
+			status: bet.status,
+			potentialPayout: fromCents(payoutCents(bet.stakeCents, WIN_MULTIPLIER, 1))
 		};
 		if (bet.status !== "open") v.payout = fromCents(bet.payoutCents);
 		return v;
@@ -235,6 +265,18 @@ export function createRoundLoop(opts: { timing?: Partial<Timing>; roll?: Roll } 
 		subscribe(fn: (e: RoundEvent) => void) {
 			listeners.add(fn);
 			return () => listeners.delete(fn);
+		},
+		/** The current round, or a recently settled one by id (its serverSeed is revealed, so it can be verified). */
+		getRound(id: string): RoundSnapshot | undefined {
+			return round.id === id ? snapshot() : past.find(r => r.roundId === id);
+		},
+		historyFor(playerId: string): HistoryEntry[] {
+			return history.get(playerId) ?? [];
+		},
+		/** Forgets settled rounds and bet history (debug reset-session). */
+		clearHistory() {
+			past.length = 0;
+			history.clear();
 		},
 		betFor(playerId: string): BetView | undefined {
 			const bet = round.bets.get(playerId);

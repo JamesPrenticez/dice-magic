@@ -4,12 +4,10 @@
 // other mock-server store.
 //
 // Kept deliberately dumb: it stores loosely-typed values and validates
-// nothing. routes/debug.ts owns validation; rounds.ts and http.ts read these.
+// nothing. routes/debug.ts owns validation; roundLoop.ts and http.ts read these.
 
-/** A forced outcome: pins the next rounds to one multiplier from the table (legacy) and/or one winning colour. */
+/** A forced outcome: re-roll with fresh seeds (so the round will not verify) until this colour is the sole winner. */
 export interface ForcedOutcome {
-	multiplier?: string;
-	/** Dice Magic: re-roll with fresh seeds (so the round will not verify) until this colour is the sole winner. */
 	winner?: string;
 }
 

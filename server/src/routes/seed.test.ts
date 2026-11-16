@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { hashSeed } from "../rng.ts";
 import { rollDiceRound } from "../rounds.ts";
-import { completeBody, startBody, startTestServer } from "../test-client.ts";
+import { startTestServer } from "../test-client.ts";
 
 import "../routes/operator.ts";
 import "../routes/session.ts";
@@ -17,12 +17,6 @@ import "../routes/seed.ts";
 const { call, newSession } = startTestServer(3021);
 
 const token = async () => (await newSession()).sessionToken;
-
-async function playRound(t: string) {
-	const round = (await call("POST", "/api/game/play", { token: t, body: startBody("1.00") })).json;
-	await call("POST", "/api/game/play", { token: t, body: completeBody(round.roundId) });
-	return round.roundId as string;
-}
 
 test("current exposes the hashed server seed, a client seed and nonce 0", async () => {
 	const { status, json } = await call("POST", "/api/seed/current", { token: await token() });
@@ -38,17 +32,6 @@ test("upcoming is a different commitment from the active server seed", async () 
 	const upcoming = (await call("POST", "/api/seed/upcoming", { token: t })).json;
 	assert.match(upcoming.serverSeedHash, /^[0-9a-f]{64}$/);
 	assert.notEqual(upcoming.serverSeedHash, current.serverSeedHash);
-});
-
-test("each round consumes the next nonce and records the seed context", async () => {
-	const t = await token();
-	const d1 = (await call("GET", `/api/game/round/${await playRound(t)}`, { token: t })).json;
-	assert.equal(d1.seed.nonce, 0);
-	assert.match(d1.seed.serverSeedHash, /^[0-9a-f]{64}$/);
-
-	const d2 = (await call("GET", `/api/game/round/${await playRound(t)}`, { token: t })).json;
-	assert.equal(d2.seed.nonce, 1);
-	assert.equal(d2.seed.serverSeedHash, d1.seed.serverSeedHash);
 });
 
 test("reveal 404s until a server seed has been rotated away", async () => {
@@ -74,35 +57,6 @@ test("rotate reveals the old seed (hash matches), pre-commit becomes active, non
 	assert.equal(revealed.clientSeed, current.clientSeed);
 });
 
-test("rotate is blocked while a round is open", async () => {
-	const t = await token();
-	const round = (await call("POST", "/api/game/play", { token: t, body: startBody("1.00") })).json;
-
-	const blocked = await call("POST", "/api/seed/rotate", { token: t });
-	assert.equal(blocked.status, 409);
-	assert.equal(blocked.json.error.code, "round_in_progress");
-
-	await call("POST", "/api/game/play", { token: t, body: completeBody(round.roundId) });
-	assert.equal((await call("POST", "/api/seed/rotate", { token: t })).status, 200);
-});
-
-test("verify re-derives a past round's outcome from its revealed seed triple", async () => {
-	const t = await token();
-	const detail = (await call("GET", `/api/game/round/${await playRound(t)}`, { token: t })).json;
-
-	// Rotate so the server seed for that round becomes public.
-	await call("POST", "/api/seed/rotate", { token: t });
-	const revealed = (await call("POST", "/api/seed/reveal", { token: t })).json;
-
-	const verified = await call("POST", "/api/game/verify", {
-		token: t,
-		body: { serverSeed: revealed.serverSeed, clientSeed: detail.seed.clientSeed, nonce: detail.seed.nonce }
-	});
-	assert.equal(verified.status, 200);
-	assert.equal(verified.json.serverSeedHash, detail.seed.serverSeedHash);
-	assert.deepEqual(verified.json.outcome, detail.outcome);
-});
-
 test("verify rejects a malformed seed triple", async () => {
 	const t = await token();
 	for (const body of [
@@ -121,6 +75,7 @@ test("verify replays the dice simulation: same triple, same throws, finals and w
 	const body = { serverSeed: "dice-server-seed", clientSeed: "dice-client", nonce: 5 };
 	const verified = await call("POST", "/api/game/verify", { token: t, body });
 	assert.equal(verified.status, 200);
+	assert.equal(verified.json.serverSeedHash, hashSeed(body.serverSeed));
 	assert.deepEqual(verified.json.diceOutcome, rollDiceRound(body.serverSeed, body.clientSeed, body.nonce).outcome);
 	const { diceOutcome } = verified.json;
 	assert.equal(diceOutcome.version, "physics-v1");

@@ -3,18 +3,22 @@
 // registered when config.debugControls is true, so they don't exist in
 // production at all.
 //
-// Covers: force outcome, reset balance, reset session, simulated
+// Covers: force the winning colour, reset balance, reset session, simulated
 // latency/errors. Deterministic seeded outcomes are the provably-fair RNG
 // instead — see server/src/rng.ts and the /api/seed/* endpoints.
 
 import { config } from "../config.ts";
-import { MULTIPLIERS } from "../constants.ts";
 import { getDebugState, resetDebugState, setForcedOutcome, setSimulation } from "../debug-state.ts";
 import { HttpError, route } from "../http.ts";
 import { toCents } from "../money.ts";
-import { resetRounds } from "../rounds.ts";
+import { roundLoop } from "../roundLoop.ts";
 import { resetSeeds } from "../seeds.ts";
-import { resetBalances, resetSessions } from "../sessions.ts";
+import { adjustBalance, requireSession, resetBalances, resetSessions } from "../sessions.ts";
+import { COLOURS } from "../sim/config.ts";
+
+/** The most one add-funds call may credit — a sanity cap, not a game rule. */
+const MAX_FUNDS = "1000000.00";
+const MAX_FUNDS_CENTS = toCents(MAX_FUNDS);
 
 function optNumber(value: unknown, field: string, min = 0): number | undefined {
 	if (value == null) return undefined;
@@ -28,13 +32,13 @@ function optNumber(value: unknown, field: string, min = 0): number | undefined {
 if (config.debugControls) {
 	route("GET", "/api/debug/state", () => getDebugState());
 
-	// Body: { multiplier? } — pins every round to that multiplier from the table. {} clears it.
+	// Body: { winner? } — a colour; every round is re-rolled until that colour wins alone. {} clears it.
 	route("POST", "/api/debug/force-outcome", ctx => {
-		const { multiplier } = (ctx.body ?? {}) as { multiplier?: unknown };
-		if (multiplier != null && (typeof multiplier !== "string" || !MULTIPLIERS.includes(multiplier))) {
-			throw new HttpError(400, "invalid_debug_request", `multiplier must be one of: ${MULTIPLIERS.join(", ")}`);
+		const { winner } = (ctx.body ?? {}) as { winner?: unknown };
+		if (winner != null && (typeof winner !== "string" || !(COLOURS as readonly string[]).includes(winner))) {
+			throw new HttpError(400, "invalid_debug_request", `winner must be one of: ${COLOURS.join(", ")}`);
 		}
-		setForcedOutcome(multiplier ? { multiplier: multiplier as string } : {});
+		setForcedOutcome(winner ? { winner: winner as string } : {});
 		return getDebugState();
 	});
 
@@ -59,10 +63,27 @@ if (config.debugControls) {
 		return { ok: true };
 	});
 
+	// Body: { amount } decimal string, > 0 and at most MAX_FUNDS — credits the *calling* session (bearer token), so a
+	// second player's wallet is untouched. The other debug routes are unauthenticated; this one has to know whose.
+	route("POST", "/api/debug/add-funds", ctx => {
+		const session = requireSession(ctx);
+		const amount = (ctx.body as { amount?: unknown } | undefined)?.amount;
+		const cents = typeof amount === "string" ? toCents(amount) : NaN;
+		if (!(cents > 0) || cents > MAX_FUNDS_CENTS) {
+			throw new HttpError(
+				400,
+				"invalid_debug_request",
+				`amount must be a decimal string above 0 and up to ${MAX_FUNDS}`
+			);
+		}
+		adjustBalance(session, cents);
+		return { balance: session.balance, currency: session.currency };
+	});
+
 	// Drops every session + round + debug override. The client's token dies and it re-launches.
 	route("POST", "/api/debug/reset-session", () => {
 		resetSessions();
-		resetRounds();
+		roundLoop.clearHistory();
 		resetSeeds();
 		resetDebugState();
 		return { ok: true };

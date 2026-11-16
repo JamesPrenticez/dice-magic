@@ -216,3 +216,29 @@ test("a forced winner (debug) yields a real physics round that colour wins alone
 	assert.equal(snap.forced, true);
 	loop.stop();
 });
+
+test("settled rounds are kept for lookup by id, and each player's bets for their history", () => {
+	const loop = createRoundLoop({ timing: TIMING, roll: stubRoll(["blue"]) });
+	loop.start();
+	const first = loop.snapshot().roundId;
+	const session = createSession("hist");
+	loop.placeBet(session, 1000, "blue");
+	advance(SETTLED_AT + TIMING.results); // settled, and the next round is now current
+
+	const found = loop.getRound(first);
+	assert.equal(found?.phase, "results");
+	assert.equal(found?.playback, undefined); // the large keyframe payload is not kept
+	assert.ok(found?.serverSeed); // revealed, so the round can be verified
+	assert.equal(loop.getRound("nope"), undefined);
+
+	const [entry] = loop.historyFor("hist");
+	assert.deepEqual(
+		[entry.roundId, entry.colour, entry.status, entry.payout, entry.winners],
+		[first, "blue", "won", "38.00", ["blue"]]
+	);
+	assert.deepEqual(loop.historyFor("someone-else"), []);
+
+	loop.clearHistory();
+	assert.deepEqual(loop.historyFor("hist"), []);
+	loop.stop();
+});

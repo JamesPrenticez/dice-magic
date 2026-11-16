@@ -1,46 +1,14 @@
 // Run: pnpm test:server  (node --test, no framework)
 //
-// Pure unit tests for round generation. No HTTP, no state — rollRound is
-// deterministic in its seed triple. Retune OUTCOMES in constants.ts and these
-// are the checks that must still hold: the roll is reproducible, only table
-// multipliers come out, every one is reachable, and the RTP lands on target.
+// Pure unit tests for dice scoring and the deterministic round roll. No HTTP, no state.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { MULTIPLIERS, RTP } from "./constants.ts";
-import { rollDiceRound, rollRound, scoreDice } from "./rounds.ts";
+import { WIN_MULTIPLIER } from "./constants.ts";
+import { rollDiceRound, scoreDice } from "./rounds.ts";
 import { type Colour, COLOURS, PHYSICS_V1 } from "./sim/config.ts";
 import { simulate } from "./sim/simulate.ts";
-
-/** The game's target return to player — change with the table. */
-const TARGET_RTP = 0.96;
-
-test("rollRound is deterministic in (serverSeed, clientSeed, nonce)", () => {
-	for (const nonce of [0, 1, 7, 42, 999]) {
-		assert.deepEqual(rollRound("s", "c", nonce), rollRound("s", "c", nonce));
-	}
-	// Different seeds ⇒ independent streams; five colliding rounds across two seeds is vanishingly unlikely.
-	const a = [0, 1, 2, 3, 4].map(n => JSON.stringify(rollRound("alpha", "x", n)));
-	const b = [0, 1, 2, 3, 4].map(n => JSON.stringify(rollRound("beta", "x", n)));
-	assert.notDeepEqual(a, b);
-});
-
-test("the weighted roll reaches every multiplier, and only those", () => {
-	const seen = new Set<string>();
-	for (let nonce = 0; nonce < 20_000; nonce++) seen.add(rollRound("coverage", "check", nonce).outcome.multiplier);
-	assert.deepEqual([...seen].sort(), [...MULTIPLIERS].sort());
-});
-
-test("the table's RTP is the target, and a long simulated run converges on it", () => {
-	assert.ok(Math.abs(RTP - TARGET_RTP) < 1e-9, `table RTP ${RTP}`);
-	const rounds = 200_000;
-	let paid = 0;
-	for (let nonce = 0; nonce < rounds; nonce++) paid += Number(rollRound("rtp", "check", nonce).outcome.multiplier);
-	assert.ok(Math.abs(paid / rounds - TARGET_RTP) < 0.03, `simulated RTP ${paid / rounds}`);
-});
-
-// --- Dice Magic scoring (BUILD-PLAN Phase 2) ---
 
 const die = (colour: Colour, face: number, distance: number, eliminated = false) => ({
 	colour,
@@ -130,4 +98,20 @@ test("winners are exactly the surviving dice holding the maximum score", () => {
 		);
 		assert.ok(winners.length >= 1);
 	}
+});
+
+// --- House edge ---
+
+/** The game's target return to player. Checked against the simulation by `pnpm simulate`; change it with the multiplier. */
+const TARGET_RTP = 0.95;
+
+test("the win multiplier gives the target RTP, because the four colours win equally often", () => {
+	// A flat bet on any colour wins a quarter of the time (the 100k-round batch measured 24.8–25.1% per colour, colour
+	// χ² 1.58, RTP 95.00%), so the return is the multiplier over four. Later throwers win very slightly more often
+	// (24.5% first → 25.4% last), which doesn't touch this: the throwing order is a uniform shuffle of the colours.
+	// If the physics changes, re-run `pnpm simulate` first.
+	assert.ok(
+		Math.abs(Number(WIN_MULTIPLIER) / COLOURS.length - TARGET_RTP) < 0.005,
+		`RTP ${Number(WIN_MULTIPLIER) / 4}`
+	);
 });

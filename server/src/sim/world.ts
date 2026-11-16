@@ -78,6 +78,10 @@ const q4 = (x: number) => Math.round(x * 1e4) / 1e4;
 
 function refresh(b: Body, geo: D20) {
 	b.wv = geo.vertices.map(v => add(b.pos, qrot(b.q, v)));
+}
+
+/** The rotated SAT axes — only a pair of dice close enough to touch needs them. */
+function refreshAxes(b: Body, geo: D20) {
 	b.wFaceAxes = geo.faceAxes.map(i => qrot(b.q, geo.faces[i].normal));
 	b.wEdgeAxes = geo.edgeAxes.map(e => qrot(b.q, e));
 }
@@ -237,18 +241,26 @@ export function runWorld(throws: Throw[], cfg: PhysicsConfig = PHYSICS_V1): Worl
 		}
 	};
 
+	const launches = throws.map((t, order) => ({
+		body: bodies[COLOURS.indexOf(t.colour)],
+		at: order * stepsPerThrow,
+		t
+	}));
+	let launched = 0;
 	let step = 0;
 	record();
 	while (step < maxSteps) {
 		// Launch dice whose turn has come.
-		throws.forEach((t, order) => {
-			const b = bodies[COLOURS.indexOf(t.colour)];
-			if (!b.thrown && step >= order * stepsPerThrow) {
-				b.thrown = true;
-				b.vel = [...t.velocity];
-				b.w = [...t.angularVelocity];
+		if (launched < launches.length) {
+			for (const { body, at, t } of launches) {
+				if (!body.thrown && step >= at) {
+					body.thrown = true;
+					body.vel = [...t.velocity];
+					body.w = [...t.angularVelocity];
+					launched++;
+				}
 			}
-		});
+		}
 
 		const live = bodies.filter(b => b.thrown && !b.eliminated);
 		for (const b of bodies) {
@@ -303,6 +315,8 @@ export function runWorld(throws: Throw[], cfg: PhysicsConfig = PHYSICS_V1): Worl
 			for (let j = i + 1; j < live.length; j++) {
 				const d = sub(live[j].pos, live[i].pos);
 				if (dot(d, d) >= reach * reach) continue;
+				refreshAxes(live[i], geo);
+				refreshAxes(live[j], geo);
 				for (const hit of collideDice(live[i], live[j], geo)) {
 					for (const p of hit.points) addContact(live[i], live[j], p, hit.n, hit.depth);
 				}
@@ -313,15 +327,14 @@ export function runWorld(throws: Throw[], cfg: PhysicsConfig = PHYSICS_V1): Worl
 		for (let it = 0; it < cfg.solverIterations; it++) {
 			for (const c of contacts) {
 				const maxF = cfg.friction * c.accN;
-				for (const [t, k, key] of [
-					[c.t1, c.kt1, "accT1"],
-					[c.t2, c.kt2, "accT2"]
-				] as const) {
-					const lambda = -dot(relVel(c), t) * k;
-					const next = Math.max(-maxF, Math.min(maxF, c[key] + lambda));
-					impulse(c, mul(t, next - c[key]));
-					c[key] = next;
-				}
+				const l1 = -dot(relVel(c), c.t1) * c.kt1;
+				const n1 = Math.max(-maxF, Math.min(maxF, c.accT1 + l1));
+				impulse(c, mul(c.t1, n1 - c.accT1));
+				c.accT1 = n1;
+				const l2 = -dot(relVel(c), c.t2) * c.kt2;
+				const n2 = Math.max(-maxF, Math.min(maxF, c.accT2 + l2));
+				impulse(c, mul(c.t2, n2 - c.accT2));
+				c.accT2 = n2;
 				const lambda = (c.bounce - dot(relVel(c), c.n)) * c.kn;
 				const next = Math.max(0, c.accN + lambda);
 				impulse(c, mul(c.n, next - c.accN));

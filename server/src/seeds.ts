@@ -92,22 +92,6 @@ export function revealSeed(playerId: string): RevealedSeed | undefined {
 	return get(playerId).revealed.at(-1);
 }
 
-/**
- * Reserves the current nonce for a new round and advances the counter.
- * Returns the full triple the outcome must be rolled from.
- */
-export function consumeNonce(playerId: string) {
-	const s = get(playerId);
-	const triple = {
-		serverSeed: s.serverSeed,
-		serverSeedHash: s.serverSeedHash,
-		clientSeed: s.clientSeed,
-		nonce: s.nonce
-	};
-	s.nonce++;
-	return triple;
-}
-
 /** Wipes every player's seed state — used by POST /api/debug/reset-session. */
 export function resetSeeds(): void {
 	byPlayer.clear();

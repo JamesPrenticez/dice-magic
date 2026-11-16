@@ -5,11 +5,10 @@
 //   rotate    reveal the old server seed, switch to the next one, reset nonce
 //   reveal    the most recently rotated-away pair, server seed disclosed
 //
-// rotate is blocked while a round is open — the outcome for that round's
-// nonce must stay tied to the seed it was rolled from.
+// Vestigial for Dice Magic: shared rounds commit a fresh server seed per round (see roundLoop.ts), so a player's
+// own seed pair no longer decides any outcome. Kept until the Stake Engine provably-fair protocol is known.
 
 import { HttpError, route } from "../http.ts";
-import { hasOpenRound } from "../rounds.ts";
 import { currentSeed, revealSeed, rotateSeed, upcomingSeed } from "../seeds.ts";
 import { requireSession } from "../sessions.ts";
 
@@ -19,9 +18,6 @@ route("POST", "/api/seed/upcoming", ctx => upcomingSeed(requireSession(ctx).play
 
 route("POST", "/api/seed/rotate", ctx => {
 	const session = requireSession(ctx);
-	if (hasOpenRound(session.playerId)) {
-		throw new HttpError(409, "round_in_progress", "Cannot rotate seeds while a round is open");
-	}
 	const clientSeed = (ctx.body as { clientSeed?: unknown } | undefined)?.clientSeed;
 	if (
 		clientSeed !== undefined &&
