@@ -64,22 +64,36 @@ owner: **per-bet rounds** (each bet is dealt its own pre-simulated round), not o
 
 **Open items (read before building):**
 
-1. Read the remaining RGS docs (`rgs_docs/*`): exact `/wallet/play`, `/endround`, balance and error shapes. Money is
-   integers with 6 decimals (`1000000` = 1.00) there; our wire uses decimal strings (ARCHITECTURE rule 6b) — decide
-   whether the client wire adopts RGS shapes or the mock keeps its own.
-2. Read `games/template/` and `repeat_info` (simulation acceptance) to fix the Python game layout.
-3. The docs name the repo `StakeEngine/math-sdk`, the link we were given is `engineio/math-sdk` — confirm official.
-4. The docs say nothing on RNG ownership or player verification. Keep `rng.ts` only to pick the sim id in the mock,
-   and treat `/verify` as mock-only until Stake confirms.
+1. ~~RGS shapes~~ **Answered (Phase A).** In production Stake hosts our static frontend and runs the RGS itself; our
+   `server/` never runs live. The frontend reads `sessionID`, `rgs_url`, `lang`, `device` from its URL and calls
+   `POST {rgs_url}/wallet/authenticate | /wallet/balance | /wallet/play | /wallet/end-round` (and optionally
+   `/bet/event` to save in-round progress). Money is integers with 6 decimals (`1000000` = 1.00). `/wallet/play`
+   takes `{ sessionID, amount, mode }` and returns `{ balance: { amount, currency }, round }`; the `round` carries
+   `payoutMultiplier` and `state` (the book's events). `/wallet/authenticate` also returns `config` (`minBet`,
+   `maxBet`, `stepBet`, `betLevels`) and the active `round` to resume. Errors are `ERR_VAL`, `ERR_IPB`, `ERR_IS`,
+   `ERR_ATE`, `ERR_GLE`, `ERR_LOC`, `ERR_GEN`, `ERR_MAINTENANCE`. The `round` object's full shape is not documented
+   beyond the sample frontend (`docs/simple_example/app_svelte.txt`); confirm with a real RGS response.
+   **Consequence (needs a decision, see below):** the client should speak this API directly, so our own session,
+   operator-HMAC launch and decimal-string wire are replaced, and `server/` shrinks to a local mock RGS.
+2. ~~Python game layout~~ **Answered.** The nearest sample is `games/fifty_fifty`. A game is `game_config.py`
+   (`GameConfig` with `bet_modes`, `wincap` = max multiplier), `gamestate.py` (`run_spin(sim)` builds one book with
+   `book.add_event`, `win_manager.update_spinwin`, `evaluate_finalwin`, `imprint_wins`) and `run.py`
+   (`create_books(...)`, `generate_configs(...)`). A round repeats until it meets the mode's `win_criteria`;
+   that is how quotas are enforced. Sim ids and the lookup table start at **0** and weights start at 1.
+3. ~~Repo name~~ **Answered.** `requirements.txt` pins `github.com/StakeEngine/math-sdk`; the `engineio` URL we cloned
+   works and has the same code. Treat `StakeEngine` as the canonical org.
+4. The docs say nothing on RNG ownership or player verification. Since the RGS picks the sim id, **we likely need
+   no seeds, commit/reveal or `/verify` at all** in production; keep `rng.ts` only to pick a sim id in the mock.
 5. Tie rule (split ÷ tied winners, integer-rounded multiplier) and all-eliminated refund: confirm with Stake.
 6. Per-colour positional bias: each colour gets its own lookup table, so weights are tuned per colour to the same RTP.
 
-## Phase A — Study and prototype the SDK
+## Phase A — Study and prototype the SDK (done)
 
-- Install Python ≥ 3.12 and Rust/cargo; clone the SDK into `math/` (or vendor it); run a sample game
-  (`games/0_0_lines`) end to end to see books, lookup table, optimiser output.
-- Read the open items above; record answers here.
-- Throwaway spike: a `dice_magic` game whose `run_spin()` returns a hard-coded 4-dice round, to see the file formats.
+- Python 3.13, cargo 1.99 present. SDK cloned to `../math-sdk` (outside this repo, venv in `env/`), `games/fifty_fifty`
+  run end to end: 100 books, `index.json`, `lookUpTable_base_0.csv`, `books_base.jsonl.zst`, plus `config.json`
+  with SHA-256 hashes. The Rust optimiser has not been run yet (needed in Phase B).
+- A book line looks like `{"id":0,"payoutMultiplier":200,"events":[{"index":0,"type":"winInfo",...},
+{"index":1,"type":"finalWin","amount":200}],"criteria":"basegame","baseGameWins":2.0,"freeGameWins":0.0}`.
 
 ## Phase B — Generate books from the physics
 
