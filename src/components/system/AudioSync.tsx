@@ -24,7 +24,8 @@ export function AudioSync({ playing, resultOpen }: { playing: boolean; resultOpe
 	useEffect(() => {
 		if (!resultOpen) return;
 		const round = useRoundStore.getState().round;
-		if (round) playSfx(betResult(round) === "won" ? SFX.win : SFX.fail);
+		const result = round && betResult(round);
+		if (result) playSfx(result === "won" ? SFX.win : SFX.fail);
 	}, [resultOpen]);
 
 	return null;

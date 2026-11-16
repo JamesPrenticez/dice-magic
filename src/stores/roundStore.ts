@@ -15,6 +15,8 @@ interface RoundStore {
 	startRound: (round: Round, startedAt?: number) => void;
 	/** The replay ended and the server settled the round. */
 	finishRound: () => void;
+	/** Fill in fields that arrive after the replay started (a shared round's payout once it settles). */
+	patchRound: (patch: Partial<Round>) => void;
 	clearRound: () => void;
 }
 
@@ -23,5 +25,6 @@ export const useRoundStore = create<RoundStore>(set => ({
 	finished: false,
 	startRound: (round, startedAt = Date.now()) => set({ round: { ...round, startedAt }, finished: false }),
 	finishRound: () => set({ finished: true }),
+	patchRound: patch => set(s => (s.round ? { round: { ...s.round, ...patch } } : s)),
 	clearRound: () => set({ round: null, finished: false })
 }));

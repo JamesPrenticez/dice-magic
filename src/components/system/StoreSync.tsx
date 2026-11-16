@@ -1,9 +1,11 @@
 import { useEffect } from "react";
 
-import { setOnSessionExpired } from "@api";
-import { settleRound } from "@components/system/roundController";
+import { connectRounds, setOnSessionExpired } from "@api";
+import { applyRoundMessage, settleRound } from "@components/system/roundController";
+import { GAME_MODE } from "@constants/config";
 import { useGameStore } from "@stores/gameStore";
 import { useRoundStore } from "@stores/roundStore";
+import { useSharedRoundStore } from "@stores/sharedRoundStore";
 import { endsAt } from "@utils/playback";
 
 /**
@@ -12,10 +14,11 @@ import { endsAt } from "@utils/playback";
  * renders nothing, mount once as a sibling of <Application>. The one-shot boot reconcile lives next door in
  * `roundRecovery.ts`.
  *
- * It also settles each round: when the replay of the current round ends, the server is asked to end it (which pays a
+ * In multi mode it also follows the shared round over the socket. It also settles each round: when the replay of the current round ends, the server is asked to end it (which pays a
  * win) and betting unlocks.
  */
 export function StoreSync() {
+	const phase = useGameStore(state => state.phase);
 	const setPhase = useGameStore(state => state.setPhase);
 	const round = useRoundStore(state => state.round);
 	const finished = useRoundStore(state => state.finished);
@@ -23,6 +26,18 @@ export function StoreSync() {
 	useEffect(() => {
 		setOnSessionExpired(() => setPhase("loading"));
 	}, [setPhase]);
+
+	// Multi mode: once the game is up, follow the shared round the server pushes (it resends a full snapshot on every
+	// reconnect, so recovering from a drop is just reconnecting).
+	useEffect(() => {
+		if (GAME_MODE !== "multi" || phase !== "game") return;
+		const { setConnected } = useSharedRoundStore.getState();
+		const close = connectRounds({ onMessage: message => applyRoundMessage(message), onStatus: setConnected });
+		return () => {
+			close();
+			setConnected(false);
+		};
+	}, [phase]);
 
 	useEffect(() => {
 		if (!round || finished) return;

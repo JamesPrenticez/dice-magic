@@ -1,8 +1,11 @@
 import styled from "styled-components";
 
+import { GAME_MODE } from "@constants/config";
+import { useNow } from "@hooks/useNow";
 import { useRoundStage } from "@hooks/useRoundStage";
 import { useBalanceStore } from "@stores/balanceStore";
 import { useRoundStore } from "@stores/roundStore";
+import { useSharedRoundStore } from "@stores/sharedRoundStore";
 import { breakpoint } from "@utils/breakpoint";
 import { formatDecimalMoney } from "@utils/formatMoney";
 import { betResult } from "@utils/playback";
@@ -70,6 +73,14 @@ export function RoundHud() {
 	const stage = useRoundStage();
 	const currency = useBalanceStore(s => s.currency) ?? "USD";
 
+	// Multi mode: the shared round's betting window, on the server's clock (only ever set in `multi`).
+	const shared = useSharedRoundStore(s => s.round);
+	const sharedBet = useSharedRoundStore(s => s.bet);
+	const offset = useSharedRoundStore(s => s.clockOffset);
+	const now = useNow(250);
+	const betting = GAME_MODE === "multi" && !round && shared?.phase === "betting";
+	const secondsLeft = shared ? Math.max(0, Math.ceil((shared.deadline - offset - now) / 1000)) : 0;
+
 	const money = (amount: string) => formatDecimalMoney(amount, currency);
 	const winners = round?.dice.winners ?? [];
 	const result = round && betResult(round);
@@ -77,7 +88,8 @@ export function RoundHud() {
 	return (
 		<Hud>
 			<Heading>
-				{!round && "Pick a colour and place your bet"}
+				{betting && `Round ${shared.number} — betting closes in ${secondsLeft}s`}
+				{!round && !betting && "Pick a colour and place your bet"}
 				{stage === "announcing" && "Throwing order"}
 				{stage === "playing" && "The dice are rolling…"}
 				{stage === "results" && (winners.length ? `Winner: ${winners.join(" & ")}` : "No winner")}
@@ -93,16 +105,22 @@ export function RoundHud() {
 				</Chips>
 			)}
 
-			{round && stage !== "results" && (
+			{betting && sharedBet && (
+				<Line>
+					Your bet: {money(sharedBet.stake)} on <Dot $colour={sharedBet.colour} /> {sharedBet.colour}
+				</Line>
+			)}
+			{round?.colour && round.stake && stage !== "results" && (
 				<Line>
 					Your bet: {money(round.stake)} on <Dot $colour={round.colour} /> {round.colour}
 				</Line>
 			)}
-			{round && stage === "results" && (
+			{round && !round.colour && stage !== "results" && <Line>You are watching this round</Line>}
+			{round && result && stage === "results" && (
 				<Banner $win={result === "won"} role="status">
-					{result === "won" && `You won ${money(round.payout)}`}
+					{result === "won" && `You won ${money(round.payout ?? "0.00")}`}
 					{result === "lost" && "No win"}
-					{result === "refunded" && `Stake refunded ${money(round.payout)}`}
+					{result === "refunded" && `Stake refunded ${money(round.payout ?? "0.00")}`}
 				</Banner>
 			)}
 

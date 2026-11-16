@@ -19,22 +19,24 @@ Needs Node 24 (the server runs TypeScript natively), pnpm 10 and, to build the b
 
 ## Game modes
 
-One client codebase, two backends, chosen by `VITE_GAME_MODE` when the client is built. It is validated at boot: anything other than `single` or `multi` stops the game with an error. `src/api/index.ts` is the only place that reads it.
+One client codebase, two backends, chosen by `VITE_GAME_MODE` when the client is built. It is validated at boot: anything other than `single` or `multi` stops the game with an error. `src/api/index.ts` is the only place that picks the backend.
 
-| `VITE_GAME_MODE`   | Players            | Talks to                                                                  | Status        |
-| ------------------ | ------------------ | ------------------------------------------------------------------------- | ------------- |
-| `single` (default) | one, own rounds    | Stake's RGS wallet API (`src/api/stake.ts`): every bet deals its own book | working       |
-| `multi`            | many, shared round | our multiplayer RGS: one timed round all players bet on (planned)         | not built yet |
+| `VITE_GAME_MODE`   | Players            | Talks to                                                                                                  | Client | Server           |
+| ------------------ | ------------------ | --------------------------------------------------------------------------------------------------------- | ------ | ---------------- |
+| `single` (default) | one, own rounds    | Stake's RGS wallet API (`src/api/stake.ts`): every bet is dealt its own book                              | done   | done (mock)      |
+| `multi`            | many, shared round | our multiplayer RGS (`src/api/multiplayer.ts`): one timed round everyone bets on, pushed over a websocket | done   | not restored yet |
 
-Which server `single` reaches depends on where the client runs:
+In `multi` the dice replay for everyone, so a player who didn't bet watches the round as a spectator; the bet controls are open only during the betting window. The server for `multi` was removed when the game went single player and is tagged `multiplayer-v0`.
 
-| Server          | When                                                                                               |
-| --------------- | -------------------------------------------------------------------------------------------------- |
-| Stake RGS       | Production. Stake launches the game with `?rgs_url=<host>&sessionID=<id>`; both win over config.   |
-| Mock Stake RGS  | Dev and e2e. No `rgs_url` in the URL, so the client uses `VITE_API_BASE_URL` (the `server/` mock). |
-| Multiplayer RGS | `multi` only, at `VITE_API_BASE_URL`. A `multi` build never talks to Stake.                        |
+Which server a build reaches:
 
-The mode is baked into the build, so a single-player and a multiplayer deployment are two builds of the same source. The last multiplayer implementation is tagged `multiplayer-v0`.
+| Server          | When                                                                                                           |
+| --------------- | -------------------------------------------------------------------------------------------------------------- |
+| Stake RGS       | `single` in production. Stake launches the game with `?rgs_url=<host>&sessionID=<id>`; both win over config.   |
+| Mock Stake RGS  | `single` in dev and e2e. No `rgs_url` in the URL, so the client uses `VITE_API_BASE_URL` (the `server/` mock). |
+| Multiplayer RGS | `multi` only, at `VITE_API_BASE_URL`; a `multi` build never talks to Stake. Launched with `?sessionToken=`.    |
+
+The mode is baked into the build, so a single-player and a multiplayer deployment are two builds of the same source.
 
 ## Starting a new game
 
@@ -60,7 +62,7 @@ This repo is the finished Dice Magic, not a template any more. To fork a differe
 
 ```text
 src/                 the client — nine closed directories (see .claude/docs/ANIMO.md)
-  api/               the only code that knows Stake's RGS wire shapes
+  api/               the only code that knows the backends' wire shapes (stake.ts, multiplayer.ts)
   components/        one directory per component; `system/` holds the headless controllers
   game-ui/           the vendored UI kit (buttons, inputs, modal, …) and its design tokens
 server/              the mock RGS: /wallet/* API, Math SDK book picking, physics sim, debug controls, openapi.yaml

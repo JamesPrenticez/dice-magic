@@ -2,6 +2,7 @@
 // each one states only what it cares about.
 
 import type { DiceResult, DiceRound, Round } from "@type/api";
+import type { Bet, RoundSnapshot } from "@type/multiplayer";
 
 import type { PlayedRound } from "./playback";
 
@@ -42,5 +43,34 @@ export const makeRound = (overrides: Partial<Round> = {}): Round => ({
 export const makePlayed = (overrides: Partial<PlayedRound> = {}): PlayedRound => ({
 	...makeRound(),
 	startedAt: 1_000,
+	...overrides
+});
+
+/** A shared-round snapshot (multi mode). Pass `outcome: true` for one whose dice are known and replayable. */
+export const makeSnapshot = (overrides: Partial<RoundSnapshot> = {}, { outcome = false } = {}): RoundSnapshot => ({
+	roundId: "r1",
+	number: 7,
+	phase: "betting",
+	serverTime: 10_000,
+	deadline: 15_000,
+	serverSeedHash: "h",
+	clientSeed: "c",
+	nonce: 7,
+	...(outcome && {
+		phase: "playing" as const,
+		outcome: { ...makeDiceRound(), throws: [], dice: makeDice() },
+		playback: { keyframeHz: 30, keyframes: [], thrownAt: [0, 1, 2, 3], duration: 4 },
+		playbackStartsAt: 12_000
+	}),
+	...overrides
+});
+
+export const makeBet = (overrides: Partial<Bet> = {}): Bet => ({
+	id: "bet1",
+	roundId: "r1",
+	colour: "red",
+	stake: "1.00",
+	status: "open",
+	potentialPayout: "3.80",
 	...overrides
 });

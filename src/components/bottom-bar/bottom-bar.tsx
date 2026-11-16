@@ -2,8 +2,8 @@ import { useState } from "react";
 import styled from "styled-components";
 
 import { Balance } from "@components/balance";
+import { useBettingLocked } from "@hooks/useBettingLocked";
 import { useBetStore } from "@stores/betStore";
-import { useRoundStore } from "@stores/roundStore";
 import { breakpoint } from "@utils/breakpoint";
 
 import { AudioSection } from "./audio-section";
@@ -156,7 +156,7 @@ interface BottomBarProps {
  */
 export const BottomBar = ({ onPlay }: BottomBarProps) => {
 	const [volumeOpen, setVolumeOpen] = useState(false);
-	const locked = useRoundStore(s => !!s.round && !s.finished);
+	const locked = useBettingLocked();
 	const colour = useBetStore(s => s.colour);
 
 	return (

@@ -69,8 +69,9 @@ export function stageOf(round: PlayedRound, nowMs: number): Stage {
 /** Local ms at which the replay ends and the round can be settled. */
 export const endsAt = (round: PlayedRound): number => round.startedAt + ANNOUNCE_MS + round.dice.duration * 1000;
 
-/** How the player's bet came out: a win, a loss, or a refund when every die was eliminated. */
-export function betResult({ colour, dice }: Pick<Round, "colour" | "dice">): "won" | "lost" | "refunded" {
+/** How the player's bet came out: a win, a loss, or a refund when every die was eliminated; null for a spectator. */
+export function betResult({ colour, dice }: Pick<Round, "colour" | "dice">): "won" | "lost" | "refunded" | null {
+	if (!colour) return null;
 	if (dice.winners.length === 0) return "refunded";
 	return (dice.winners as Colour[]).includes(colour) ? "won" : "lost";
 }

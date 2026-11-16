@@ -1,3 +1,5 @@
+import type { Bet } from "./multiplayer";
+
 // The wire contract (docs/ARCHITECTURE.md §5): Stake's RGS wallet API, which the mock server in server/ mirrors
 // (server/src/routes/rgs.ts). Only `@api` imports the Rgs* types to talk to the server and turns them into the domain
 // types below; stores and components only ever see those.
@@ -129,14 +131,16 @@ export interface SessionResponse {
 	balance: string;
 }
 
-/** A round the player bet on. Money is decimal strings. */
+/** A round to replay. Money is decimal strings. The bet fields are absent when the player is only watching a shared
+ *  round they did not bet on (multi mode); a single-player round always has them. */
 export interface Round {
-	betId: string;
-	colour: Colour;
+	betId?: string;
+	/** The colour the player bet on. */
+	colour?: Colour;
 	/** Decimal string. */
-	stake: string;
+	stake?: string;
 	/** Decimal string — what the round pays (0.00 for a loss, the stake for a refund). */
-	payout: string;
+	payout?: string;
 	/** Still has to be ended to pay out. */
 	active: boolean;
 	dice: DiceRound;
@@ -160,9 +164,11 @@ export interface StartMessage {
 	colour: Colour;
 }
 
-/** A placed bet: the debited balance and the round to replay. */
+/** A placed bet: the debited balance, plus either the round to replay (single) or the bet taken on the shared round
+ *  (multi — the round itself arrives by push). */
 export interface PlayResult extends Balance {
-	round: Round;
+	round?: Round;
+	bet?: Bet;
 }
 
 // --- Dev controls — /api/debug/*, gated by VITE_DEBUG, absent in production ---

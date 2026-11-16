@@ -2,26 +2,24 @@
 // the mock in server/ in dev. Knows its wire shapes (integer micro-unit money, `mode`, `state` events) and the URLs.
 // Reached only through the facade in ./index.ts.
 
-import { API_BASE_URL, DEBUG, GAME_ID } from "@constants/config";
+import { API_BASE_URL, GAME_ID } from "@constants/config";
 import type {
 	AuthenticateResponse,
 	Balance,
 	BalanceResponse,
 	CurrentResponse,
-	DebugStateResponse,
 	DiceRoundEvent,
-	ForcedOutcome,
 	PlayResponse,
 	PlayResult,
 	RgsBalance,
-	RgsErrorBody,
 	RgsRound,
 	Round,
 	SessionResponse,
 	StartMessage
 } from "@type/api";
 
-import { ApiError, notifySessionExpired } from "./shared";
+import { createDebugApi } from "./debug";
+import { ApiError, notifySessionExpired, postInit, requestJson } from "./shared";
 
 // Persisted so a page reload restores the session instead of minting a new one. Stake launches the game with
 // `?sessionID=` in the URL, which wins; the stored ID is only the dev mock's own.
@@ -54,36 +52,16 @@ function rgsBase(): string {
 	return host ? `https://${host}` : API_BASE_URL;
 }
 
-/** The RGS answers `{ error: "ERR_*", message }`; the mock's own /api routes answer `{ error: { code, message } }`. */
-function errorOf(data: unknown): { code?: string; message?: string } {
-	const body = data as Partial<RgsErrorBody> & { error?: unknown };
-	if (typeof body?.error === "string") return { code: body.error, message: body.message };
-	const nested = body?.error as { code?: string; message?: string } | undefined;
-	return { code: nested?.code, message: nested?.message };
-}
-
 async function post<T>(path: string, body: unknown = {}, headers: Record<string, string> = {}): Promise<T> {
-	let res: Response;
 	try {
-		res = await fetch(`${rgsBase()}${path}`, {
-			method: "POST",
-			headers: { "content-type": "application/json", ...headers },
-			body: JSON.stringify(body)
-		});
+		return await requestJson<T>(`${rgsBase()}${path}`, postInit(body, headers));
 	} catch (err) {
-		throw new ApiError(0, "network_error", err instanceof Error ? err.message : "Network request failed");
-	}
-	const data = await res.json().catch(() => null);
-
-	if (!res.ok) {
-		const { code, message } = errorOf(data);
-		if (code === "ERR_IS") {
+		if (err instanceof ApiError && err.code === "ERR_IS") {
 			setSession(null); // stale session — next initSession() mints a fresh one
 			notifySessionExpired();
 		}
-		throw new ApiError(res.status, code ?? "unknown", message ?? res.statusText);
+		throw err;
 	}
-	return data as T;
 }
 
 /** A wallet call: the RGS wants the sessionID in every body. */
@@ -172,41 +150,8 @@ export async function endRound(): Promise<Balance> {
 	return balanceOf((await wallet<BalanceResponse>("/wallet/end-round")).balance);
 }
 
-// --- Dev controls. No-op unless VITE_DEBUG=true; the routes don't exist on a production server anyway.
-// Unauthenticated by design (the gate is VITE_DEBUG) except add-funds, which has to know whose wallet. ---
-
-function debugPost<T>(path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
-	if (!DEBUG) throw new ApiError(0, "debug_disabled", "Debug controls require VITE_DEBUG=true");
-	return post<T>(path, body ?? {}, headers);
-}
-
-/** Only pick rounds this colour wins alone; `{}` clears the override. */
-export function forceOutcome(outcome: ForcedOutcome): Promise<DebugStateResponse> {
-	return debugPost<DebugStateResponse>("/api/debug/force-outcome", outcome);
-}
-
-/** Arm simulated latency/errors; pass only the fields you want to change. */
-export function simulateConditions(sim: { latencyMs?: number; errorRate?: number }): Promise<DebugStateResponse> {
-	return debugPost<DebugStateResponse>("/api/debug/simulate", sim);
-}
-
-/** Credit the caller's own wallet with `amount` (a decimal string) and return the new balance. */
-export function addFunds(amount: string): Promise<Balance> {
-	return debugPost<Balance>("/api/debug/add-funds", { amount }, { authorization: `Bearer ${sessionID}` });
-}
-
-/** Reset every dev wallet — omit `balance` for the configured starting amount. */
-export function resetBalance(balance?: string): Promise<{ ok: true }> {
-	return debugPost<{ ok: true }>("/api/debug/reset-balance", balance ? { balance } : {});
-}
-
-/** Drop every session; the current one dies and the client re-launches. */
-export function resetSession(): Promise<{ ok: true }> {
-	return debugPost<{ ok: true }>("/api/debug/reset-session");
-}
-
-export async function getDebugState(): Promise<DebugStateResponse> {
-	if (!DEBUG) throw new ApiError(0, "debug_disabled", "Debug controls require VITE_DEBUG=true");
-	const res = await fetch(`${rgsBase()}/api/debug/state`);
-	return (await res.json()) as DebugStateResponse;
-}
+export const { forceOutcome, simulateConditions, addFunds, resetBalance, resetSession, getDebugState } = createDebugApi(
+	rgsBase,
+	() => sessionID,
+	post
+);
