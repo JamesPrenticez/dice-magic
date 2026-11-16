@@ -17,6 +17,25 @@ pnpm dev                 # client on :4200, mock server on :4201
 
 Needs Node 24 (the server runs TypeScript natively), pnpm 10 and, to build the books, Python 3.12+.
 
+## Game modes
+
+One client codebase, two backends, chosen by `VITE_GAME_MODE` when the client is built. It is validated at boot: anything other than `single` or `multi` stops the game with an error. `src/api/index.ts` is the only place that reads it.
+
+| `VITE_GAME_MODE`   | Players            | Talks to                                                                  | Status        |
+| ------------------ | ------------------ | ------------------------------------------------------------------------- | ------------- |
+| `single` (default) | one, own rounds    | Stake's RGS wallet API (`src/api/stake.ts`): every bet deals its own book | working       |
+| `multi`            | many, shared round | our multiplayer RGS: one timed round all players bet on (planned)         | not built yet |
+
+Which server `single` reaches depends on where the client runs:
+
+| Server          | When                                                                                               |
+| --------------- | -------------------------------------------------------------------------------------------------- |
+| Stake RGS       | Production. Stake launches the game with `?rgs_url=<host>&sessionID=<id>`; both win over config.   |
+| Mock Stake RGS  | Dev and e2e. No `rgs_url` in the URL, so the client uses `VITE_API_BASE_URL` (the `server/` mock). |
+| Multiplayer RGS | `multi` only, at `VITE_API_BASE_URL`. A `multi` build never talks to Stake.                        |
+
+The mode is baked into the build, so a single-player and a multiplayer deployment are two builds of the same source. The last multiplayer implementation is tagged `multiplayer-v0`.
+
 ## Starting a new game
 
 This repo is the finished Dice Magic, not a template any more. To fork a different game from it, [docs/NEW_GAME.md](docs/NEW_GAME.md) is the checklist from the original boilerplate; the SDK game (`math/games/dice_magic/`) and the simulation (`server/src/sim/`) are what you would replace.

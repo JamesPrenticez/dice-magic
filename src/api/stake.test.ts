@@ -13,7 +13,8 @@ const SESSION_KEY = `${GAME_ID}.sessionID`;
 const BASE = "http://127.0.0.1:4201";
 
 // The module keeps the session ID in a variable, so each test loads a fresh copy.
-let api: typeof import("./index");
+let api: typeof import("./stake");
+let shared: typeof import("./shared");
 const fetchMock = vi.fn();
 
 beforeEach(async () => {
@@ -22,7 +23,8 @@ beforeEach(async () => {
 	localStorage.clear();
 	window.history.pushState({}, "", "/");
 	vi.resetModules();
-	api = await import("./index");
+	api = await import("./stake");
+	shared = await import("./shared");
 });
 
 const jsonRes = (status: number, body: unknown) => ({
@@ -80,7 +82,8 @@ describe("initSession", () => {
 	it("restores a stored session instead of minting a new one", async () => {
 		localStorage.setItem(SESSION_KEY, "stored");
 		vi.resetModules();
-		api = await import("./index");
+		api = await import("./stake");
+		shared = await import("./shared");
 		fetchMock.mockResolvedValueOnce(authenticated());
 
 		await api.initSession();
@@ -106,9 +109,10 @@ describe("initSession", () => {
 	it("drops a stale stored session (ERR_IS), tells the app, and mints a fresh one", async () => {
 		localStorage.setItem(SESSION_KEY, "stale");
 		vi.resetModules();
-		api = await import("./index");
+		api = await import("./stake");
+		shared = await import("./shared");
 		const expired = vi.fn();
-		api.setOnSessionExpired(expired);
+		shared.setOnSessionExpired(expired);
 		fetchMock
 			.mockResolvedValueOnce(jsonRes(400, { error: "ERR_IS", message: "expired" }))
 			.mockResolvedValueOnce(
@@ -125,7 +129,8 @@ describe("initSession", () => {
 	it("rethrows anything that is not a stale session", async () => {
 		localStorage.setItem(SESSION_KEY, "stored");
 		vi.resetModules();
-		api = await import("./index");
+		api = await import("./stake");
+		shared = await import("./shared");
 		fetchMock.mockResolvedValueOnce(jsonRes(500, { error: "ERR_GEN", message: "boom" }));
 
 		await expect(api.initSession()).rejects.toMatchObject({ status: 500, code: "ERR_GEN" });

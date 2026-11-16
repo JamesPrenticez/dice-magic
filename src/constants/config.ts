@@ -8,7 +8,20 @@ export const GAME_ID = "dice-magic";
 /** Shown on the loading screen. Also set the `<title>` in index.html. */
 export const GAME_TITLE = "Dice Magic";
 
-/** Base URL of the game server. Override with VITE_API_BASE_URL. */
+/**
+ * Which backend the client talks to (README "Game modes"). Set VITE_GAME_MODE at build time:
+ *  - `single` (default): Stake's RGS wallet API; each bet is its own pre-simulated round.
+ *  - `multi`: our own multiplayer RGS; every player bets on one shared timed round.
+ * Anything else fails the boot rather than silently picking a mode.
+ */
+export type GameMode = "single" | "multi";
+const RAW_MODE = import.meta.env.VITE_GAME_MODE ?? "single";
+if (RAW_MODE !== "single" && RAW_MODE !== "multi") {
+	throw new Error(`VITE_GAME_MODE must be "single" or "multi", got "${RAW_MODE}"`);
+}
+export const GAME_MODE: GameMode = RAW_MODE;
+
+/** Base URL of our game server (the mock Stake RGS in single mode, the multiplayer RGS in multi). VITE_API_BASE_URL. */
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:4201";
 
 /**
