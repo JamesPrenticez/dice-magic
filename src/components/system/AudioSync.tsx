@@ -22,7 +22,7 @@ export function AudioSync({ playing, resultOpen }: { playing: boolean; resultOpe
 
 	useEffect(() => {
 		if (!resultOpen) return;
-		const won = Number(useRoundStore.getState().round?.payout.net ?? 0) > 0;
+		const won = useRoundStore.getState().bet?.status === "won";
 		playSfx(won ? SFX.win : SFX.fail);
 	}, [resultOpen]);
 

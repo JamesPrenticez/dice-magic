@@ -1,36 +1,50 @@
 import { create } from "zustand";
 
-import type { Outcome, PayoutResult, RoundStatus } from "@type/api";
+import type { Bet, RoundMessage, RoundSnapshot } from "@type/api";
 
-// The authoritative round the client is presenting, mirrored from the server
-// (docs/ARCHITECTURE.md §9, §12, §18). Every field arrives verbatim in a server
-// response — startRound() / completeRound(), or getRound() when resuming. Like
-// balanceStore, there is no action that derives any of this locally: the client
-// never rolls an outcome, never computes a payout or balance, and the
-// presentation state machine is a separate thing that reads from here.
-// `metadata.balance` on a round response is not the balance — the post-round
-// figure reaches the client through balanceStore (getBalance() after settle).
-export interface RoundSnapshot {
-	roundId: string;
-	/** The server's word — "open" after start, "completed" after settle. */
-	status: RoundStatus;
-	/** The stake the round took, as the server locked it. */
-	stake: string;
-	outcome: Outcome;
-	payout: PayoutResult;
-}
-
+// The authoritative shared round the client is presenting, mirrored from the server
+// (docs/ARCHITECTURE.md §9, §12, §18). Everything here arrives verbatim over the websocket (or the boot-time
+// getCurrent()); no action derives any of it locally. The client never rolls an outcome, never computes a payout
+// and holds no odds — the presentation state machine is a separate thing that reads from here.
 interface RoundStore {
-	/** null between rounds — nothing to present until the server opens one. */
+	/** The latest snapshot of the current round; null until the first server message. */
 	round: RoundSnapshot | null;
-	/** Replace the mirrored round wholesale with the server's latest word. */
-	setRound: (round: RoundSnapshot) => void;
-	/** Back to no active round — returning to betting after the payout. */
+	/** The player's own bet on that round, as the server holds it. */
+	bet: Bet | null;
+	/** Server clock minus local clock, ms, from the last message — add it to Date.now() to get server time. */
+	clockOffset: number;
+	/** Whether the round socket is currently open. */
+	connected: boolean;
+	/** Take the server's latest word on the round and the caller's bet. */
+	applyRound: (round: RoundSnapshot, bet: Bet | null, receivedAt?: number) => void;
+	/** Take a websocket push. */
+	applyMessage: (message: RoundMessage, receivedAt?: number) => void;
+	/** Replace only the bet — e.g. the response to placing one. */
+	setBet: (bet: Bet | null) => void;
+	setConnected: (connected: boolean) => void;
 	clearRound: () => void;
 }
 
-export const useRoundStore = create<RoundStore>(set => ({
+export const useRoundStore = create<RoundStore>((set, get) => ({
 	round: null,
-	setRound: round => set({ round }),
-	clearRound: () => set({ round: null })
+	bet: null,
+	clockOffset: 0,
+	connected: false,
+	applyRound: (round, bet, receivedAt = Date.now()) => {
+		// The "settled" push leaves out the keyframes the client already holds from "playing" — keep them.
+		const previous = get().round;
+		const playback = round.playback ?? (previous?.roundId === round.roundId ? previous.playback : undefined);
+		set({
+			round: playback ? { ...round, playback } : round,
+			bet,
+			clockOffset: round.serverTime - receivedAt
+		});
+	},
+	applyMessage: (message, receivedAt) => get().applyRound(message.round, message.bet, receivedAt),
+	setBet: bet => set({ bet }),
+	setConnected: connected => set({ connected }),
+	clearRound: () => set({ round: null, bet: null })
 }));
+
+/** Server time now, in ms, corrected for the offset between the server's clock and this one. */
+export const serverNow = () => Date.now() + useRoundStore.getState().clockOffset;

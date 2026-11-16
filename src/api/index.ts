@@ -10,11 +10,10 @@ import type {
 	ErrorBody,
 	ForcedOutcome,
 	HistoryResponse,
-	PlayMessage,
 	PlayResponse,
 	RevealedSeedResponse,
-	RoundDetailResponse,
-	RoundResult,
+	RoundMessage,
+	RoundSnapshot,
 	SeedResponse,
 	SessionResponse,
 	StartMessage,
@@ -155,19 +154,22 @@ export function getCurrent(): Promise<CurrentResponse> {
 }
 
 // One /api/game/play request at a time — a double-click or a retry storm must
-// not fire a second wager or a second completion. The server 409s duplicates
-// anyway; this stops the request ever leaving the client.
-// ponytail: single in-process flag, not keyed by roundId — a client only ever
-// has one play call outstanding. Key it if that stops being true.
+// not fire a second bet. The server's replace-on-repeat keeps even a duplicate harmless;
+// this stops the request ever leaving the client.
+// ponytail: single in-process flag — a client only ever has one play call outstanding.
 let playInFlight = false;
 
-async function play(message: PlayMessage): Promise<RoundResult> {
+/**
+ * Places the player's bet on the current round, or replaces it while betting is open (the server returns the old
+ * stake and takes the new one). Rejects with `betting_closed` once the window has shut.
+ */
+export async function placeBet(start: StartMessage): Promise<PlayResponse["message"]> {
 	if (playInFlight) throw new ApiError(0, "request_in_flight", "A play request is already in flight");
 	playInFlight = true;
 	try {
 		const res = await request<PlayResponse>("/api/game/play", {
 			method: "POST",
-			body: JSON.stringify({ message })
+			body: JSON.stringify({ message: { start } })
 		});
 		return res.message;
 	} finally {
@@ -175,22 +177,65 @@ async function play(message: PlayMessage): Promise<RoundResult> {
 	}
 }
 
-/** Opens a round at a stake — the server rolls the outcome and takes the stake. */
-export function startRound(start: StartMessage): Promise<RoundResult> {
-	return play({ start });
-}
-
-export function completeRound(roundId: string): Promise<RoundResult> {
-	return play({ complete: { roundId } });
-}
-
-/** Full detail for one round — including a still-open one (unlike getCurrent()). */
-export function getRound(roundId: string): Promise<RoundDetailResponse> {
-	return request<RoundDetailResponse>(`/api/game/round/${roundId}`);
+/** One round by id: the current round, or a recently settled one with its server seed revealed. */
+export function getRound(roundId: string): Promise<RoundSnapshot> {
+	return request<RoundSnapshot>(`/api/game/round/${roundId}`);
 }
 
 export function getHistory(): Promise<HistoryResponse> {
 	return request<HistoryResponse>("/api/game/history");
+}
+
+// --- The shared round, pushed over a websocket. The server sends the full current snapshot on every
+// (re)connect, so recovering from a drop needs nothing but reconnecting. ---
+
+const WS_BASE_URL = API_BASE_URL.replace(/^http/, "ws");
+const RECONNECT_MAX_MS = 10_000;
+
+export interface RoundSocketHandlers {
+	onMessage: (message: RoundMessage) => void;
+	/** True when the socket opens, false when it drops. */
+	onStatus?: (connected: boolean) => void;
+}
+
+/**
+ * Opens the round socket with the current session token and keeps it open, reconnecting with backoff. Returns a
+ * function that closes it for good.
+ * ponytail: an expired token just retries at the backoff cap — the next HTTP call 401s and resets the session.
+ */
+export function connectRounds({ onMessage, onStatus }: RoundSocketHandlers): () => void {
+	let socket: WebSocket | null = null;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let attempt = 0;
+	let closed = false;
+
+	const open = () => {
+		if (!sessionToken) return;
+		socket = new WebSocket(`${WS_BASE_URL}/ws?token=${encodeURIComponent(sessionToken)}`);
+		socket.onopen = () => {
+			attempt = 0;
+			onStatus?.(true);
+		};
+		socket.onmessage = event => {
+			try {
+				const message = JSON.parse(String(event.data)) as RoundMessage;
+				if (message?.round?.roundId) onMessage(message);
+			} catch {
+				// Not a round message — ignore it.
+			}
+		};
+		socket.onclose = () => {
+			onStatus?.(false);
+			if (!closed) timer = setTimeout(open, Math.min(1000 * 2 ** attempt++, RECONNECT_MAX_MS));
+		};
+	};
+
+	open();
+	return () => {
+		closed = true;
+		clearTimeout(timer);
+		socket?.close();
+	};
 }
 
 // --- Provably-fair seeds. The player can inspect the active seed context, set
@@ -209,7 +254,7 @@ export function getUpcomingSeed(): Promise<UpcomingSeedResponse> {
 }
 
 /** Reveal the current server seed and switch to the pre-committed next one.
- *  Optionally set a new client seed. Rejected while a round is open. */
+ *  Optionally set a new client seed.  */
 export function rotateSeed(clientSeed?: string): Promise<SeedResponse> {
 	return request<SeedResponse>("/api/seed/rotate", {
 		method: "POST",
@@ -244,7 +289,7 @@ function debugRequest<T>(path: string, body?: unknown): Promise<T> {
 	return request<T>(path, { method: "POST", body: JSON.stringify(body ?? {}) }, false);
 }
 
-/** Pin every round to one multiplier from the server's table; `{}` clears the override. */
+/** Re-roll every round until this colour wins alone; `{}` clears the override. */
 export function forceOutcome(outcome: ForcedOutcome): Promise<DebugStateResponse> {
 	return debugRequest<DebugStateResponse>("/api/debug/force-outcome", outcome);
 }
@@ -254,12 +299,18 @@ export function simulateConditions(sim: { latencyMs?: number; errorRate?: number
 	return debugRequest<DebugStateResponse>("/api/debug/simulate", sim);
 }
 
+/** Credit the caller's own wallet with `amount` (a decimal string) and return the new balance. */
+export function addFunds(amount: string): Promise<BalanceResponse> {
+	if (!DEBUG) throw new ApiError(0, "debug_disabled", "Debug controls require VITE_DEBUG=true");
+	return request<BalanceResponse>("/api/debug/add-funds", { method: "POST", body: JSON.stringify({ amount }) });
+}
+
 /** Reset every dev wallet — omit `balance` for the configured starting amount. */
 export function resetBalance(balance?: string): Promise<{ ok: true }> {
 	return debugRequest<{ ok: true }>("/api/debug/reset-balance", balance ? { balance } : {});
 }
 
-/** Drop every session + round; the current token dies and the client re-launches. */
+/** Drop every session and the bet history; the current token dies and the client re-launches. */
 export function resetSession(): Promise<{ ok: true }> {
 	return debugRequest<{ ok: true }>("/api/debug/reset-session");
 }
