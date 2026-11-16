@@ -12,6 +12,7 @@ import {
 	hasOpenRound,
 	listCompleted,
 	openRound,
+	rollDiceRound,
 	rollRound,
 	type Round,
 	settleRound
@@ -114,7 +115,7 @@ route("GET", "/api/game/round/:id", ctx => {
 	};
 });
 
-// Provably-fair check (§36): recompute a round from a seed triple. Stateless
+// Provably-fair check (§36): recompute a round from a seed triple (diceOutcome replays the physics simulation). Stateless
 // — the caller supplies the revealed serverSeed (from POST /api/seed/reveal)
 // plus the clientSeed/nonce recorded with the round, and compares the returned
 // outcome to what that round paid out. Forced rounds won't match by design.
@@ -138,7 +139,8 @@ route("POST", "/api/game/verify", ctx => {
 		serverSeedHash: hashSeed(body.serverSeed),
 		clientSeed: body.clientSeed,
 		nonce: body.nonce,
-		...rollRound(body.serverSeed, body.clientSeed, body.nonce)
+		...rollRound(body.serverSeed, body.clientSeed, body.nonce),
+		diceOutcome: rollDiceRound(body.serverSeed, body.clientSeed, body.nonce).outcome
 	};
 });
 

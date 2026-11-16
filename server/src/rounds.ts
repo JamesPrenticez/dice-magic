@@ -14,6 +14,10 @@ import { getForcedOutcome } from "./debug-state.ts";
 import { fromCents, toCents } from "./money.ts";
 import { byteStream, rollWeighted } from "./rng.ts";
 import { consumeNonce } from "./seeds.ts";
+import { type Colour, COLOURS } from "./sim/config.ts";
+import type { Quat, Vec3 } from "./sim/math.ts";
+import { type SimResult, simulate } from "./sim/simulate.ts";
+import type { Throw } from "./sim/throws.ts";
 
 export type RoundStatus = "open" | "completed";
 
@@ -48,6 +52,81 @@ export interface Round {
 	seed: RoundSeed;
 	createdAt: number;
 	completedAt?: number;
+}
+
+// --- Dice Magic outcome (BUILD-PLAN Phase 2). Additive for now: the per-player multiplier flow above is replaced by
+// shared-round betting in Phase 3, at which point Outcome/rollRound go. ---
+
+export interface DiceResult {
+	colour: Colour;
+	/** Number facing up when the die came to rest. */
+	face: number;
+	/** Centre-to-centre distance from the arena centre, cm, quantised to 1e-6. */
+	distance: number;
+	eliminated: boolean;
+	/** face − distance, quantised to 1e-6; null when eliminated (it cannot win). */
+	score: number | null;
+	position: Vec3;
+	orientation: Quat;
+}
+
+/** Everything the proof needs (spec §6): enough to replay and compare, without the presentation keyframes. */
+export interface DiceOutcome {
+	/** Physics config version the round was simulated with. */
+	version: string;
+	order: Colour[];
+	throws: Throw[];
+	/** One entry per colour, in COLOURS order. */
+	dice: DiceResult[];
+	/** Surviving colours sharing the highest score; empty if every die was eliminated. */
+	winners: Colour[];
+}
+
+/** What the client plays back — never needed to verify or settle. */
+export interface DicePlayback {
+	keyframeHz: number;
+	/** keyframes[frame][colourIndex] = [x, y, z, qw, qx, qy, qz]. */
+	keyframes: number[][][];
+	/** Seconds into the round each colour is thrown, by COLOURS index. */
+	thrownAt: number[];
+	duration: number;
+}
+
+const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
+
+/** Scores finished dice: face − distance, highest surviving score wins, exact ties at 1e-6 are joint winners. */
+export function scoreDice(
+	final: Pick<SimResult["final"][number], "colour" | "face" | "distance" | "eliminated" | "position" | "orientation">[]
+): {
+	dice: DiceResult[];
+	winners: Colour[];
+} {
+	const dice = final.map(f => ({
+		colour: f.colour,
+		face: f.face,
+		distance: f.distance,
+		eliminated: f.eliminated,
+		score: f.eliminated ? null : round6(f.face - f.distance),
+		position: f.position,
+		orientation: f.orientation
+	}));
+	const scores = dice.flatMap(d => (d.score === null ? [] : [d.score]));
+	const top = Math.max(...scores);
+	return { dice, winners: scores.length ? COLOURS.filter((_, i) => dice[i].score === top) : [] };
+}
+
+/** The pure dice roll: deterministic in (serverSeed, clientSeed, nonce, physics config) — what verify replays. */
+export function rollDiceRound(
+	serverSeed: string,
+	clientSeed: string,
+	nonce: number
+): { outcome: DiceOutcome; playback: DicePlayback } {
+	const sim = simulate(serverSeed, clientSeed, nonce);
+	const { dice, winners } = scoreDice(sim.final);
+	return {
+		outcome: { version: sim.version, order: sim.order, throws: sim.throws, dice, winners },
+		playback: { keyframeHz: sim.keyframeHz, keyframes: sim.keyframes, thrownAt: sim.thrownAt, duration: sim.duration }
+	};
 }
 
 const byId = new Map<string, Round>();

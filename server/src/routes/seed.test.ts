@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { hashSeed } from "../rng.ts";
+import { rollDiceRound } from "../rounds.ts";
 import { completeBody, startBody, startTestServer } from "../test-client.ts";
 
 import "../routes/operator.ts";
@@ -113,4 +114,19 @@ test("verify rejects a malformed seed triple", async () => {
 		assert.equal(bad.status, 400, JSON.stringify(body));
 		assert.equal(bad.json.error.code, "invalid_verify_request");
 	}
+});
+
+test("verify replays the dice simulation: same triple, same throws, finals and winners", async () => {
+	const t = await token();
+	const body = { serverSeed: "dice-server-seed", clientSeed: "dice-client", nonce: 5 };
+	const verified = await call("POST", "/api/game/verify", { token: t, body });
+	assert.equal(verified.status, 200);
+	assert.deepEqual(verified.json.diceOutcome, rollDiceRound(body.serverSeed, body.clientSeed, body.nonce).outcome);
+	const { diceOutcome } = verified.json;
+	assert.equal(diceOutcome.version, "physics-v1");
+	assert.equal(diceOutcome.order.length, 4);
+	assert.equal(diceOutcome.throws.length, 4);
+	assert.equal(diceOutcome.dice.length, 4);
+	assert.ok(Array.isArray(diceOutcome.winners));
+	assert.equal(diceOutcome.keyframes, undefined); // presentation data stays out of the proof
 });

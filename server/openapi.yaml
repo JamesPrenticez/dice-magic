@@ -241,6 +241,9 @@ paths:
         compare the returned outcome to what that round paid out.
         Same inputs always yield the same round — that is the proof. Rounds
         pinned with a forced outcome (dev only) will not match by design.
+        diceOutcome replays the deterministic physics simulation (throwing
+        order, throw parameters, final faces and positions, scores, winners)
+        under the physics version it names.
       security:
         - bearerAuth: []
       requestBody:
@@ -261,12 +264,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [serverSeedHash, clientSeed, nonce, outcome]
+                required: [serverSeedHash, clientSeed, nonce, outcome, diceOutcome]
                 properties:
                   serverSeedHash: { type: string, description: SHA-256 of the supplied serverSeed. }
                   clientSeed: { type: string }
                   nonce: { type: integer }
                   outcome: { $ref: "#/components/schemas/Outcome" }
+                  diceOutcome: { $ref: "#/components/schemas/DiceOutcome" }
         "400":
           $ref: "#/components/responses/Error" # invalid_verify_request
         "401":
@@ -547,6 +551,62 @@ paths:
 
 components:
   schemas:
+    Colour:
+      type: string
+      enum: [red, green, blue, purple]
+    DiceThrow:
+      type: object
+      description: One die's predetermined throw. Units are cm and cm/s; z is up and the arena is centred on the origin.
+      required: [colour, position, velocity, angularVelocity, orientation]
+      properties:
+        colour: { $ref: "#/components/schemas/Colour" }
+        position: { type: array, items: { type: number }, minItems: 3, maxItems: 3 }
+        velocity: { type: array, items: { type: number }, minItems: 3, maxItems: 3 }
+        angularVelocity: { type: array, items: { type: number }, minItems: 3, maxItems: 3, description: rad/s }
+        orientation:
+          {
+            type: array,
+            items: { type: number },
+            minItems: 4,
+            maxItems: 4,
+            description: "Unit quaternion [w, x, y, z]."
+          }
+    DiceResult:
+      type: object
+      required: [colour, face, distance, eliminated, score, position, orientation]
+      properties:
+        colour: { $ref: "#/components/schemas/Colour" }
+        face: { type: integer, minimum: 1, maximum: 20, description: Number facing up at rest. }
+        distance: { type: number, description: "Centre of the die to the arena centre, cm, quantised to 1e-6." }
+        eliminated: { type: boolean, description: Its centre left the 20 cm arena; it cannot win. }
+        score:
+          { type: number, nullable: true, description: "face − distance, quantised to 1e-6; null when eliminated." }
+        position: { type: array, items: { type: number }, minItems: 3, maxItems: 3 }
+        orientation: { type: array, items: { type: number }, minItems: 4, maxItems: 4 }
+    DiceOutcome:
+      type: object
+      description: >
+        The authoritative Dice Magic result and everything needed to replay it.
+        Presentation keyframes are deliberately not part of it.
+      required: [version, order, throws, dice, winners]
+      properties:
+        version: { type: string, example: physics-v1, description: Physics configuration the round was simulated with. }
+        order:
+          type: array
+          items: { $ref: "#/components/schemas/Colour" }
+          description: Throwing order, first to last.
+        throws:
+          type: array
+          items: { $ref: "#/components/schemas/DiceThrow" }
+          description: In throwing order.
+        dice:
+          type: array
+          items: { $ref: "#/components/schemas/DiceResult" }
+          description: One per colour, in red, green, blue, purple order.
+        winners:
+          type: array
+          items: { $ref: "#/components/schemas/Colour" }
+          description: Surviving colours sharing the highest score; empty if every die was eliminated.
     Outcome:
       type: object
       description: >
