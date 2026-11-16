@@ -9,8 +9,9 @@ A casino game for Stake Engine. Four coloured D20 dice are thrown into a 40 cm a
 ```bash
 pnpm install
 cp .env.example .env     # optional — everything has a dev default
+pnpm math:setup          # one-off: Python venv for the Math SDK (needs Python 3.12+)
 pnpm math:rounds         # one-off, ~2 min: run the dice physics (see docs/ARCHITECTURE.md §42)
-pnpm math:books          # one-off: build the books into server/data/ (needs the Python setup in CLAUDE.md)
+pnpm math:books          # one-off: build the books into server/data/
 pnpm dev                 # client on :4200, mock server on :4201
 ```
 
@@ -27,6 +28,7 @@ This repo is the finished Dice Magic, not a template any more. To fork a differe
 | `pnpm dev`         | Client (Vite) and mock server together                          |
 | `pnpm test`        | Vitest in watch mode (`pnpm exec vitest run` for a single pass) |
 | `pnpm test:server` | The mock server's own tests (`node --test`)                     |
+| `pnpm math:setup`  | Create the Math SDK's Python venv (once)                        |
 | `pnpm math:rounds` | Run the dice physics into rounds for the Math SDK (minutes)     |
 | `pnpm math:books`  | Build books + tuned lookup tables into `server/data/`           |
 | `pnpm e2e:test`    | Playwright, desktop + mobile, three browsers                    |

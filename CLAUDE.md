@@ -13,8 +13,8 @@ design is [docs/DICE-MAGIC-SPEC.md](docs/DICE-MAGIC-SPEC.md).
   list — the client presents, the server decides).
 - The physics is `server/src/sim/` (versioned `PHYSICS_V1`; never edit a published version, add a new one). Outcomes
   come from the Stake Math SDK (vendored in `math/`, pinned in `math/SDK_VERSION`): `pnpm math:rounds` runs the physics
-  into `math/games/dice_magic/rounds/`, then `pnpm math:books` (Python 3.12+, in `math/env`; `pip install -r
-math/requirements.txt` minus its `-e` line, then `pip install -e math`) turns them into books, tunes the lookup-table
+  into `math/games/dice_magic/rounds/`, then `pnpm math:books` (run `pnpm math:setup` once first: it makes the Python
+  venv `math/env` and needs Python 3.12+ on PATH) turns them into books, tunes the lookup-table
   weights to 95% RTP and writes `server/data/` (the mock and the e2e specs need it; it is gitignored). The odds are
   `WIN_MULTIPLIER` in `math/games/dice_magic/game_config.py` and nowhere else; `server/src/books.ts` just picks a book
   by weight and `server/src/routes/rgs.ts` is the mock of Stake's `/wallet/*` API, which `src/api` speaks.

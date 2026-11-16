@@ -9,6 +9,9 @@ import os
 import shutil
 import sys
 
+# The SDK (src/, utils/) is the math/ folder itself; no `pip install -e` needed.
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+
 from game_config import COLOURS, GameConfig
 from gamestate import GameState
 from src.state.run_sims import create_books

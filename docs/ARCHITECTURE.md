@@ -318,6 +318,6 @@ Four bet modes, one per colour, `cost: 1.0`. A book is `{ id, events, payoutMult
 payout must equal the book's). RTP is set through the weights, per colour: `run.py` scales the paying rounds' weights in closed form to hit 95%
 (this game has one win band, so the SDK's Rust optimiser isn't needed), which also absorbs any positional bias between
 the fixed start positions. `server/src/books.ts` picks by weight; the odds live in `math/games/dice_magic/game_config.py`.
-Run `pnpm math:rounds` then `pnpm math:books` (Python venv in `math/env`) to regenerate `server/data/`. The server never edits a published book or table; a physics
+Run `pnpm math:setup` once (Python venv in `math/env`), then `pnpm math:rounds` and `pnpm math:books` to regenerate `server/data/`. The server never edits a published book or table; a physics
 change is a new `PHYSICS_Vn` and a regenerated set. Dice collisions are part of the simulation that makes the books,
 so every replayed round shows real collisions.
