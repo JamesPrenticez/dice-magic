@@ -2,7 +2,7 @@
 
 ## Context
 
-Dice Magic (`docs/DICE-MAGIC-SPEC.md`) is a shared-round casino game: 4 server-simulated D20s (red/green/blue/purple) are thrown into a 20 cm-radius arena (40 cm diameter) with no side walls. Score = upward face − distance from centre (cm). Players bet one colour at fixed odds. The repo is the `game-template` (Pixi 8 client, hand-rolled `node:http` server, per-player HTTP rounds, no Stake Engine, no websockets, no 3D/physics libs). Decisions made: **Three.js** renderer, **Stake Math SDK** books picked per bet (see Revision 2; the original shared websocket round is superseded), **custom fixed-step TS physics, server-only** (client plays back keyframes, never re-simulates).
+Dice Magic (`docs/DICE-MAGIC-SPEC.md`) is a shared-round casino game: 4 server-simulated D20s (red/green/blue/purple) are thrown into a 20 cm-radius arena (40 cm diameter) with no side walls. Score = upward face − distance from centre (cm). Players bet one colour at fixed odds. The repo is the `game-template` (Pixi 8 client, hand-rolled `node:http` server, per-player HTTP rounds, no Stake Engine, no websockets, no 3D/physics libs). Decisions made: **Three.js** renderer, **Stake Math SDK** books picked per bet (see Revision 2) for single player, and the original shared websocket round restored as the multiplayer mode (see Revision 3), **custom fixed-step TS physics, server-only** (client plays back keyframes, never re-simulates).
 
 Spec ordering is respected: physics → determinism → scoring → betting/settlement → visuals → polish.
 
@@ -147,10 +147,46 @@ Unconfirmed against a real RGS: the `round` field names, the error body, and whe
   or drop the HMAC operator launch; run the e2e on Firefox, Safari and the mobile projects; the manual check of the
   real flow in a browser.
 
+## Revision 3 — two modes: single player on Stake, multiplayer on our own RGS
+
+Decision (owner): keep the custom backend. **Single player** talks to Stake's RGS (Revision 2, unchanged). **Multiplayer**
+is the original shared round, hosted by us. Both run the same client codebase and the same server codebase, picked by a
+flag on each side (README "Game modes"). Multiplayer was last implemented in the `multiplayer-v0` tag (`f23a0bd`).
+
+- **Mode flag.** `VITE_GAME_MODE=single|multi` (client, read at build time) and `SERVER_MODE=single|multi` (server, read
+  at start); default `single`, anything else is an error. `.env.multi` sets both and is what `pnpm dev:multi`,
+  `pnpm build:multi` (into `dist-multi/`) and `pnpm e2e:multi` load. Three servers result: Stake RGS and the mock of it
+  (`single`), and the multiplayer RGS (`multi`).
+- **Phase F — client (done).** `src/api/index.ts` is a facade over two adapters: `stake.ts` (the Phase D client) and
+  `multiplayer.ts` (HTTP + the round websocket with reconnect backoff). The HTTP helper and the debug-dock calls are
+  shared (`shared.ts`, `debug.ts`). A shared-round snapshot is mapped (`utils/sharedRound.ts`) to the same `Round` the
+  scene replays, so the scene, playback and scoreboard are untouched. `sharedRoundStore` holds the server clock, phase
+  and the player's bet; `roundController.applyRoundMessage` follows each push. The betting window shows a countdown
+  on the server's clock and unlocks the bet controls only then.
+- **Spectators (decided).** A player who did not bet watches the same replay: the `Round` bet fields are optional, the
+  HUD says "You are watching this round", and there is no win/loss banner or sound for them. A late joiner lands
+  mid-round as a spectator.
+- **Phase G — server (done).** The old round loop, websocket, `/api/game/*` and `/api/seed/*` routes live in
+  `server/src/multiplayer/` as their own module. It shares the router, sessions, wallet, RNG, physics, debug controls
+  and `odds.ts` with the Stake mock; `index.ts` loads only the chosen game (`multi` needs no books, only `odds.json`).
+  `reset-session` runs each module's `onDebugReset` hook. `ws` is a dependency again.
+- **Phase H — SDK odds (done).** The multiplayer server had a hand-set `WIN_MULTIPLIER = "3.80"`. It now pays from
+  `server/data/odds.json`, which `math/games/dice_magic/run.py` writes by calling the same `payout_multiplier` that
+  prices the books: the multiple per number of tied winners (`{1: 3.8, 2: 1.9, 3: 1.27, 4: 0.95}`) and the refund. The
+  odds are still `WIN_MULTIPLIER` in `game_config.py` and nowhere else. `pnpm math:books` is therefore needed for
+  `multi` too, and the server refuses to start without it. A test checks the fixture odds against the published file.
+- **Docs and tests.** `server/openapi.yaml` documents both modes (tags `wallet`, `game`, `seed`, plus `/ws`); 94 server
+  tests; client tests for the adapter, the mapper, the push handling and the spectator HUD; `e2e/multi/` (a bettor and
+  a spectator on the same round, `pnpm e2e:multi`).
+- **Left.** A real RTP for multiplayer (see Risks); run `e2e:multi` on Firefox, Safari and the mobile projects; the
+  mode is baked into the client build, so one deployment cannot serve both (a runtime switch is small if wanted);
+  `docs/ARCHITECTURE.md` still describes single player only.
+
 ## Superseded
 
 Original Phase 3 (shared round loop + websocket), Phase 4 (WS client and stores) and Phase 6 (`pnpm simulate`
-calibration) described the shared-round design that is now replaced by Phases A–E. Phases 1, 2 and 5 (physics, scoring,
+calibration) described the shared-round design that Revision 2 replaced and Revision 3 brought back as the multiplayer
+mode (Phases F–H). Phases 1, 2 and 5 (physics, scoring,
 Three.js scene) stand; their code is reused. Phase 7's Stake Engine item is now Phase A.
 
 ## Phase 5 — Three.js presentation — Day 4–5
@@ -168,9 +204,10 @@ Three.js scene) stand; their code is reused. Phase 7's Stake Engine item is now 
 pnpm lint
 pnpm exec tsc --noEmit
 pnpm exec vitest run --coverage      # ≥80%
-pnpm test:server                     # physics determinism, book picking, settlement
+pnpm test:server                     # physics determinism, book picking, settlement, both game modules
 pnpm build
 pnpm e2e:test --project=desktop-chrome
+pnpm e2e:multi --project=desktop-chrome   # multiplayer: needs `pnpm math:books` for odds.json
 ```
 
 Plus: regenerate the books (Phase B) and confirm the SDK's validation and per-mode RTP.
@@ -184,3 +221,7 @@ Plus: regenerate the books (Phase B) and confirm the SDK's validation and per-mo
   its own ~150 MB of decompressed text). Fixes if it bites: fewer rounds, fewer keyframes (30 Hz now), or share one
   events file across modes. Stake's upload size limit is unknown.
 - Only 5,000 rounds: a player can see a repeat. Raise N (`pnpm math:rounds --rounds`) once the size question is settled.
+- Multiplayer RTP is not 95%. The single-player books reach it by reweighting each colour's lookup table, which a shared
+  round cannot do. Paying the SDK's multiples on raw physics gives, per colour over the 5,000 generated rounds: red
+  92.0%, green 96.8%, blue 94.9%, purple 96.3% (mean ~95.0%), so the dice favour some colours. Fixing it means
+  balancing the throw (start positions or order), per-colour multiples, or accepting it; undecided.

@@ -9,6 +9,7 @@ import { after, before, test } from "node:test";
 
 import { roundLoop, TIMING } from "./roundLoop.ts";
 import { startBody } from "./testBody.ts";
+import { useFixtureOdds } from "../test-books.ts";
 import { startTestServer } from "../test-client.ts";
 
 import "../routes/operator.ts";
@@ -19,6 +20,7 @@ import "../routes/debug.ts";
 const { call, newSession } = startTestServer(3001);
 
 before(() => {
+	useFixtureOdds();
 	TIMING.betting = 120_000;
 	roundLoop.start();
 });

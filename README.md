@@ -26,7 +26,7 @@ One codebase, two games, chosen by a mode flag on each side. `VITE_GAME_MODE` is
 | `single` (default) | one, own rounds    | Stake's RGS wallet API (`src/api/stake.ts`): every bet is dealt its own book | `routes/rgs.ts`, the mock of Stake's RGS; needs the books in `server/data/` |
 | `multi`            | many, shared round | our multiplayer RGS (`src/api/multiplayer.ts`)                               | `src/multiplayer/`: a timed round everyone bets on, pushed over a websocket |
 
-In `multi` the dice replay for everyone, so a player who didn't bet watches the round as a spectator, and the bet controls are open only during the betting window. The server for `multi` is its own module (`server/src/multiplayer/`); it shares the HTTP router, sessions, wallet, physics and debug controls with the Stake mock, and never loads the Math SDK books. Its previous standalone implementation is tagged `multiplayer-v0`.
+In `multi` the dice replay for everyone, so a player who didn't bet watches the round as a spectator, and the bet controls are open only during the betting window. The server for `multi` is its own module (`server/src/multiplayer/`); it shares the HTTP router, sessions, wallet, physics and debug controls with the Stake mock, and pays at the odds the SDK publishes in `server/data/odds.json` (written by `pnpm math:books`; the server won't start without it). It never loads the books themselves. Its previous standalone implementation is tagged `multiplayer-v0`.
 
 | Server          | When                                                                                                         |
 | --------------- | ------------------------------------------------------------------------------------------------------------ |

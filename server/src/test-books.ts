@@ -1,10 +1,13 @@
 // Writes tiny Math SDK publish files (index.json, lookup tables, zstd books) so tests don't need the real 75 MB set.
 // Not a *.test.ts file, so `node --test` doesn't run it.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zstdCompressSync } from "node:zlib";
 
+import { config } from "./config.ts";
+import { clearOdds, type Odds } from "./odds.ts";
 import { COLOURS } from "./sim/config.ts";
 
 /** One book's round: the colours that won it. */
@@ -35,4 +38,15 @@ export function writeBooks(dir: string, rounds: FixtureRound[], weights: number[
 		return { name: colour, cost: 1, events: `books_${colour}.jsonl.zst`, weights: `lookUpTable_${colour}_0.csv` };
 	});
 	writeFileSync(join(dir, "index.json"), JSON.stringify({ modes }));
+}
+
+/** The payout table the SDK publishes as odds.json, with the fixture's own numbers (3.8x alone, split on a tie, 1x refund). */
+export const FIXTURE_ODDS: Odds = { refund: 1, win: { "1": 3.8, "2": 1.9, "3": 1.27, "4": 0.95 } };
+
+/** Points the server at a temp data dir holding only FIXTURE_ODDS, for tests that go through the singleton round loop. */
+export function useFixtureOdds(): void {
+	const dir = mkdtempSync(join(tmpdir(), "odds-"));
+	writeFileSync(join(dir, "odds.json"), JSON.stringify(FIXTURE_ODDS));
+	config.dataDir = dir;
+	clearOdds();
 }

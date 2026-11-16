@@ -12,6 +12,7 @@ import WebSocket from "ws";
 import { createRoundLoop } from "./roundLoop.ts";
 import { attachWs } from "./ws.ts";
 import { createSession } from "../sessions.ts";
+import { FIXTURE_ODDS } from "../test-books.ts";
 
 /** The fields of a server message these tests read. */
 interface Msg {
@@ -30,7 +31,7 @@ interface Msg {
 
 const PORT = 3031;
 // Short real timings: this file exercises the transport, not the schedule (roundLoop.test.ts owns that).
-const loop = createRoundLoop({ timing: { betting: 400, announce: 100, results: 400 } });
+const loop = createRoundLoop({ odds: FIXTURE_ODDS, timing: { betting: 400, announce: 100, results: 400 } });
 let server: Server;
 
 before(
