@@ -7,6 +7,7 @@
 // latency/errors. Deterministic seeded outcomes are the provably-fair RNG
 // instead — see server/src/rng.ts and the /api/seed/* endpoints.
 
+import { clearActiveRounds } from "./rgs.ts";
 import { config } from "../config.ts";
 import { getDebugState, resetDebugState, setForcedOutcome, setSimulation } from "../debug-state.ts";
 import { HttpError, route } from "../http.ts";
@@ -84,6 +85,7 @@ if (config.debugControls) {
 	route("POST", "/api/debug/reset-session", () => {
 		resetSessions();
 		roundLoop.clearHistory();
+		clearActiveRounds();
 		resetSeeds();
 		resetDebugState();
 		return { ok: true };

@@ -107,13 +107,22 @@ owner: **per-bet rounds** (each bet is dealt its own pre-simulated round), not o
 
 ## Phase C — Mock RGS server
 
-- Load `index.json`, the lookup tables and the books at boot (decompress `.zst`).
-- `POST /api/game/play {stake, colour}`: validate, debit, pick a sim id by weight, store the active round on the
-  session, return the book's `events`; `endround` (or auto-close) settles and credits `stake × payoutMultiplier`.
-  Reuse `validateStake`, `money.ts`, session and operator code.
-- `/api/game/current` returns balance + any unfinished round, so a reload resumes the replay.
-- Delete `roundLoop.ts`, `ws.ts`, the shared-round wire types. Debug "force winner" picks a book where that colour wins.
-- Tests: weighted pick matches the table, a bet cannot settle twice, loss pays 0, tie split, refund, resume.
+**Done (step 1):** `server/src/routes/rgs.ts` speaks Stake's wallet API: `POST /wallet/authenticate`, `/wallet/balance`,
+`/wallet/play {sessionID, amount, mode}`, `/wallet/end-round`, `/bet/event`. Integer 6-decimal money, mode = colour,
+`ERR_*` error codes, a paying round waits for end-round, a losing one closes itself, authenticate returns the active
+round so a reload resumes. The session ID is the token from `POST /api/session`. It lives beside the old `/api/*`
+routes so the current client keeps working until Phase D. Its outcome source is a live physics roll per bet
+(`pickRound`); tests are in `routes/rgs.test.ts`. Unconfirmed against a real RGS: the `round` field names, the error
+body, and whether `payoutMultiplier` is decimal (assumed) or the book's integer.
+
+**Still to do:**
+
+- Phase B first: swap `pickRound` for a weighted pick from the SDK books (`index.json`, lookup tables, `.zst` books
+  loaded at boot). Debug "force winner" then picks a book where that colour wins.
+- Delete the old `/api/game/*`, `/api/seed/*`, `roundLoop.ts`, `ws.ts` and the shared-round wire types once the client
+  (Phase D) no longer uses them; replace `/api/session` + operator HMAC with a plain dev launch that returns a
+  `sessionID`.
+- More tests: weighted pick matches the table, tie split and refund through the books.
 
 ## Phase D — Client rewiring
 
