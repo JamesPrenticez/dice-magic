@@ -47,13 +47,13 @@ const PlayButton = styled.button`
 `;
 
 interface CallToActionSectionProps {
-	playing: boolean;
+	disabled: boolean;
 	onPlay: () => void;
 }
 
-/** The main button. Swap its face for the game's own art (see the template's NEW_GAME.md). */
-export const CallToActionSection = ({ playing, onPlay }: CallToActionSectionProps) => (
-	<PlayButton type="button" disabled={playing} onClick={onPlay}>
-		Play
+/** The main button: place the bet, or — while betting is still open — replace it. */
+export const CallToActionSection = ({ disabled, onPlay }: CallToActionSectionProps) => (
+	<PlayButton type="button" disabled={disabled} onClick={onPlay}>
+		Bet
 	</PlayButton>
 );

@@ -1,17 +1,16 @@
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
 import { Application, extend } from "@pixi/react";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import styled from "styled-components";
 
 import { BottomBar } from "@components/bottom-bar";
 import { DebugDock } from "@components/debug-dock";
+import { DiceScene } from "@components/dice-scene";
 import { LoadingScreen } from "@components/loading-screen";
-import { PlaceholderScene } from "@components/placeholder-scene";
-import { ResultModal } from "@components/result-modal";
+import { RoundHud } from "@components/round-hud";
 import { SceneManager } from "@components/scene-manager/SceneManager";
 import { AudioSync } from "@components/system/AudioSync";
-import { closeRound, openRound } from "@components/system/roundController";
+import { placeBet } from "@components/system/roundController";
 import { StoreSync } from "@components/system/StoreSync";
 import { DEBUG } from "@constants/config";
 import { useGameBootstrap } from "@hooks/useGameBootstrap";
@@ -35,53 +34,25 @@ const Canvas = styled(Application)`
 // these by default. Add whatever else the game's scenes draw with.
 extend({ Container, Graphics, Sprite, Text });
 
-/** How long the placeholder presentation runs between opening a round and settling it. */
-const PRESENT_MS = 1200;
-
 /**
  * Mounts the one <Application> for the whole game (docs/ARCHITECTURE.md §38) and runs the
  * loading → game phase machine. HTML overlays are siblings of the canvas, never its children.
  *
- * The round loop: Play opens a round on the server (`openRound`), the scene presents it, then
- * `land` settles it (`closeRound`) and shows the result. The presentation here is a fixed timer —
- * a real game replaces the effect below with its own sequence, which calls `land` when it ends.
+ * Rounds are shared and run on the server's clock: StoreSync mirrors each phase change into roundStore, the 3D arena
+ * (a sibling canvas, beneath the HUD) replays the server's dice, and the player's only action is placing — or
+ * replacing — a bet while betting is open. The Pixi canvas stays as the shell for loading and boot assets.
  */
 export function App() {
 	const phase = useGameStore(state => state.phase);
 	const { onInit, progress } = useGameBootstrap();
 
-	const [playing, setPlaying] = useState(false);
-	const [showResult, setShowResult] = useState(false);
-	const closeResult = useCallback(() => setShowResult(false), []);
+	const roundPhase = useRoundStore(state => state.round?.phase);
+	const settled = useRoundStore(state => !!state.bet && state.bet.status !== "open");
 
-	const land = useCallback(() => {
-		setPlaying(false);
-		closeRound()
-			.then(() => setShowResult(useRoundStore.getState().round?.status === "completed"))
-			.catch(console.error);
-	}, []);
-
-	useEffect(() => {
-		if (!playing) return;
-		const timer = setTimeout(land, PRESENT_MS);
-		return () => clearTimeout(timer);
-	}, [playing, land]);
-
-	const onPlay = async () => {
-		try {
-			await openRound();
-			setPlaying(true);
-		} catch (err) {
-			console.error(err);
-		}
-	};
+	const onPlay = () => placeBet().catch(console.error);
 
 	// SceneManager reconciles by key/type, not object identity, so rebuilding this each render is harmless.
-	const scenes: Record<GamePhase, ReactNode> = {
-		loading: null,
-		tutorial: null,
-		game: <PlaceholderScene playing={playing} />
-	};
+	const scenes: Record<GamePhase, ReactNode> = { loading: null, tutorial: null, game: null };
 
 	return (
 		<Root>
@@ -89,13 +60,15 @@ export function App() {
 				<SceneManager activeKey={phase} scenes={scenes} />
 			</Canvas>
 
+			{phase === "game" && <DiceScene />}
+
 			<StoreSync />
-			<AudioSync playing={playing} resultOpen={showResult} />
+			<AudioSync playing={roundPhase === "playing"} resultOpen={roundPhase === "results" && settled} />
 
 			{phase === "loading" && <LoadingScreen progress={progress} />}
 
-			{phase === "game" && showResult && <ResultModal onClose={closeResult} />}
-			{phase === "game" && <BottomBar playing={playing} onPlay={onPlay} />}
+			{phase === "game" && <RoundHud />}
+			{phase === "game" && <BottomBar onPlay={onPlay} />}
 
 			{DEBUG && <DebugDock />}
 		</Root>

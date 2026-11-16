@@ -2,11 +2,14 @@ import { useState } from "react";
 import styled from "styled-components";
 
 import { Balance } from "@components/balance";
+import { useBetStore } from "@stores/betStore";
+import { useRoundStore } from "@stores/roundStore";
 import { breakpoint } from "@utils/breakpoint";
 
 import { AudioSection } from "./audio-section";
 import { BetSection } from "./bet-section";
 import { CallToActionSection } from "./call-to-action-section";
+import { ColourSection } from "./colour-section";
 import { MasterVolume } from "./master-volume";
 import { MenuSection } from "./menu-section";
 import { AutoplaySection, TurboSection } from "./play-mode-section";
@@ -143,18 +146,19 @@ const Bar = styled.div`
 `;
 
 interface BottomBarProps {
-	/** A round is being presented: the bet locks until it is settled. */
-	playing: boolean;
+	/** Places (or replaces) the bet on the current round — see App.tsx. */
 	onPlay: () => void;
 }
 
 /**
- * Mobile-first bottom UI: balance, total bet, the stake picker and the call-to-action, plus audio and menu.
- * Playing opens a round on the server (see App.tsx); the bet locks from then until the round is settled.
- * A game adds its own bet controls (and their modals) beside `BetSection`.
+ * Mobile-first bottom UI: balance, total bet, the colour and stake pickers and the call-to-action, plus audio and
+ * menu. Betting is only open during the round's betting phase; the bet controls lock from the moment it closes
+ * until the next round opens.
  */
-export const BottomBar = ({ playing, onPlay }: BottomBarProps) => {
+export const BottomBar = ({ onPlay }: BottomBarProps) => {
 	const [volumeOpen, setVolumeOpen] = useState(false);
+	const locked = useRoundStore(s => s.round?.phase !== "betting");
+	const colour = useBetStore(s => s.colour);
 
 	return (
 		<Container>
@@ -170,8 +174,9 @@ export const BottomBar = ({ playing, onPlay }: BottomBarProps) => {
 					</Stats>
 				</LeftPanel>
 				<RightPanel>
-					<BetSection disabled={playing} />
-					<CallToActionSection playing={playing} onPlay={onPlay} />
+					<ColourSection disabled={locked} />
+					<BetSection disabled={locked} />
+					<CallToActionSection disabled={locked || !colour} onPlay={onPlay} />
 					<PlayModeButtons>
 						<AutoplaySection />
 						<TurboSection />
