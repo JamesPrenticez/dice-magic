@@ -1,9 +1,14 @@
 # Architecture
 
-Dice Magic is a **server-authoritative, shared-round gambling game** with a thin presentation client. Four dice are
-thrown in one server-simulated round that every player bets on and watches (see §9). The central principle:
+Dice Magic is a **server-authoritative gambling game** with a thin presentation client. Each bet is dealt one
+pre-simulated four-dice round - a "book" generated offline by our physics and published through the **Stake Math SDK**
+(§42) - and the client replays it (see §9). The central principle:
 
 > **The client presents. The server decides.**
+
+> **Migration status:** this document describes the target design (Math SDK books, per-bet rounds; BUILD-PLAN
+> Revision 2). The code still implements the earlier shared-round/websocket design until BUILD-PLAN phases B-D land;
+> §5, §9, §18, §30 and §39 will match the code once they do.
 
 Section numbers are stable: code comments cite them (`§30`), and a game that copies this template keeps the
 numbering and appends its own sections after §41 rather than renumbering. §19–§29 are left free on purpose — the
@@ -27,9 +32,10 @@ animation, rendering, audio and timing — and none of that may alter the mathem
 ## 3. High-level
 
 ```text
- PLAYER → CLIENT (React UI, Three.js arena, audio) ⇄ API + websocket → GAME SERVER (sessions, ONE round loop,
-                                                          ↓               physics sim, bets, settlement, balance)
-                                              RNG / CASINO PLATFORM (production)
+ PLAYER → CLIENT (React UI, Three.js arena, audio) ⇄ HTTP API → GAME SERVER / RGS (sessions, bets, picks a book by
+                                                                weight, settlement, balance)
+                                                                      ↑ loads
+   OFFLINE: physics sim (server/src/sim) → rounds → Stake Math SDK → books + lookup tables + index.json
 ```
 
 In development the game server is the **mock server** in `server/`: the real API contract, real round lifecycle, real
@@ -67,22 +73,20 @@ Imports use the `@api`, `@components`, `@stores`… bucket aliases (`tsconfig.js
 
 ## 5. Wire contract
 
-Rounds are **shared**: one global round that every player bets on, pushed over a websocket (`GET /ws?token=…`). A
-message is `{ type: "state" | "settled", round: RoundSnapshot, bet: Bet | null }`: `state` on connect and at every phase
-change, `settled` when results are in (without the playback keyframes the client already holds). The only HTTP
-action is placing the player's bet, through **one endpoint**: `POST /api/game/play` with
-`{ "message": { "start": { "stake": "1.00", "colour": "red" } } }`. Placing again before betting closes replaces the
-bet; there is no `complete` — the server settles every round itself.
+Rounds are **per bet**. Placing a bet is **one endpoint**: `POST /api/game/play` with
+`{ "message": { "start": { "stake": "1.00", "colour": "red" } } }`. The colour is the SDK bet mode. The server debits
+the stake, picks a book for that mode by weight and returns its `events` (the keyframes, per-die faces and scores).
+The round is settled on `endround` (or auto-close), crediting `stake × payoutMultiplier`. There is no websocket and
+no shared clock. The exact RGS request/response shapes are an open item (BUILD-PLAN Revision 2); this section is
+updated when they are fixed.
 
 Read-only endpoints never name the game (the session is scoped to one player + game + currency):
 
 ```text
-POST /api/game/current        balance + the current round + the caller's bet (the HTTP twin of a socket connect, §30)
-GET  /api/game/round/{id}     the current or a recently settled round (seed revealed once settled)
+POST /api/game/current        balance + the caller's unfinished round, if any (a reload resumes its replay, §30)
 GET  /api/game/history        the caller's settled bets, newest first
 GET  /api/game/balance        authoritative live balance
-POST /api/game/verify         replay a round from its revealed seeds (§36)
-POST /api/seed/{current|rotate|reveal|upcoming}   vestigial — see §36
+POST /api/game/verify         mock only: replay a book's round from its seed (§36)
 ```
 
 Rules: `camelCase` fields; **money is always a decimal string** (`"1.00"`), never a float; zero-valued fields are
@@ -99,29 +103,26 @@ A session is established before play and holds the authoritative player state: `
 
 `src/api/index.ts` is the **only** file in `src/` that knows the `{ message: { … } }` envelope, the URLs or `fetch`.
 It owns session bootstrap, the bearer token, the 401 handling, and the adapters that hide wire quirks. Everything else
-calls plain typed functions — `api.placeBet({ stake, colour })`, `api.getBalance()`, `api.getCurrent()`,
-`api.connectRounds(handlers)` — and never builds or reads a `message`. One `/play` request is allowed in flight at a time.
-`connectRounds` owns the websocket: it authenticates with the session token and reconnects with backoff.
+calls plain typed functions — `api.placeBet({ stake, colour })`, `api.getBalance()`, `api.getCurrent()` — and never
+builds or reads a `message`. One `/play` request is allowed in flight at a time.
 
 ## 8. Server API
 
 `POST /api/session` is unauthenticated. `/api/game/*` and `/api/seed/*` need the bearer token (`requireSession`).
 `/api/debug/*` is open and only registered when `NODE_ENV` isn't `production`; the client gates its UI on
-`VITE_DEBUG`. Bets are HTTP; the round itself is pushed over the websocket (`src/ws.ts`, authenticated by `?token=`). The client
-depends only on the helpers in `src/api`.
+`VITE_DEBUG`. Everything is HTTP. The client depends only on the helpers in `src/api`.
 
 ## 9. Round lifecycle
 
-The server owns it, and there is exactly **one** live round at a time (`server/src/roundLoop.ts`), run on a timer chain:
+A round belongs to one bet. There is no global loop and no betting window:
 
 ```text
-betting (10 s) → playing (announce, then the dice roll) → results → the next round's betting
+bet placed → server picks a book → client replays its events (announce, dice roll, results) → endround settles
 ```
 
-A server seed is committed (hash published) when betting opens. When it closes, the physics simulation runs once
-(~50 ms) and the whole result — throwing order, throws, keyframes, scores, winners — exists from that moment; the
-spec's "locked / simulating" states are instantaneous. Settlement runs once, server-side, whether or not anyone is
-connected, then the seed is revealed. Each player has at most one bet per round (colour changes replace it).
+The outcome exists the moment the book is picked; the replay is presentation only. Settlement runs once, server-side,
+and only moves an `open` bet. Each player has at most one unfinished round; a reload returns it from
+`/api/game/current` and the replay restarts from the book (§30).
 
 ## 10. Mathematical authority
 
@@ -131,14 +132,15 @@ animation) — presentation concerns only.
 
 ## 11. Outcome generation
 
-The outcome is generated by the server **before** presentation begins, from one provably-fair stream (§36): the
-throwing order and each die's throw come from it, then a deterministic fixed-step physics simulation
-(`server/src/sim/`, no `Math.random`, no trig — bit-identical anywhere) decides where every die lands and which face
-is up. The client never calls its own RNG, and never re-simulates: it only replays the server's keyframes.
+Outcomes are generated **offline**. A deterministic fixed-step physics simulation (`server/src/sim/`, versioned
+`PHYSICS_V1`, no `Math.random`, no trig - bit-identical anywhere) throws four dice with collisions and records where
+every die lands and which face is up. Those rounds become the SDK's books (§42). At bet time the server only
+**selects** a book by weight; the client never calls its own RNG and never re-simulates: it replays the book's
+keyframes.
 
 ## 12. Outcome vs presentation
 
-The server determines _what happened_ (the winners, each die's face and distance); the client determines _how it is
+The book determines _what happened_ (the winners, each die's face and distance); the client determines _how it is
 shown_ (the camera, the lighting, the replay). The
 presentation sequence cannot change the outcome. A scene reads the round from `roundStore` and draws it.
 
@@ -157,52 +159,51 @@ response is not the balance** (it is `"0"`): after a round the client reads `GET
 
 ## 15. Payout
 
-Payout is calculated only on the server: a winning colour pays `stake × WIN_MULTIPLIER` (`server/src/constants.ts`),
-shared equally between tied winners, rounded to the cent with integer arithmetic. Losers pay nothing, and if every
-die is eliminated nobody won, so every stake is refunded. A settled bet carries its `payout`; an open one carries
-`potentialPayout`, the server's quote of what it pays if its colour wins alone.
+Payout is calculated only on the server: the picked book's `payoutMultiplier` (integer, 100 = 1.0x) times the stake,
+in integer cents. The multiplier is baked into the book when it is generated: 3.80x if the bet colour wins alone, a
+split share on a tie, 1.0x if every die is eliminated, otherwise 0. The odds live in the SDK output (books and
+lookup-table weights) and nowhere in server code. A settled bet carries its `payout`; an open one carries
+`potentialPayout` for its book.
 
 ## 16. Mock game server
 
 Real HTTP service, no framework (`server/src/http.ts` is a small method+path router over `node:http`). It supports
-mock sessions and wallets, real betting and payout logic, a development RNG, a **forced winning colour**, seeded
-outcomes, round history, **simulated latency and errors**, and a reset for balance and session. Development controls live under
+mock sessions and wallets, real betting and payout logic, weighted book selection from the SDK files, a **forced
+winning colour** (picks a book where it wins), round history, **simulated latency and errors**, and a reset for balance and session. Development controls live under
 `/api/debug/*`, exist only outside production, and are reachable from the client's debug dock.
 
 ## 17. Deterministic development
 
-Outcomes are reproducible two ways: the provably-fair seeds (§36) replay any round exactly, and
-`POST /api/debug/force-outcome { winner }` re-rolls every round (with fresh seeds, so it will not verify) until that
-colour wins alone — a genuine physics result, pinned for a presentation test. The client contains no hidden
+Outcomes are reproducible two ways: books are deterministic from a fixed master seed, so regenerating them yields
+identical files, and `POST /api/debug/force-outcome { winner }` makes the next pick come from books where that colour
+wins alone - a genuine physics result, pinned for a presentation test. The client contains no hidden
 development RNG.
 
 ## 18. Client state
 
-The client has a coarse phase machine, and mirrors the server's round — it does not run one of its own:
+The client has a coarse phase machine, and a per-bet round that it plays but does not decide:
 
 ```text
 phase: loading → (tutorial →) game      useGameBootstrap advances to `game` once assets are loaded AND Pixi has rendered
-the round:   betting → playing → results   pushed by the server over the websocket into roundStore (`round.phase`)
+the round:   idle → playing → results   started by a successful bet; the replay is driven by a local clock
 ```
 
-`roundStore` holds the latest `RoundSnapshot`, the player's `Bet`, the offset between the server's clock and the
-local one, and whether the socket is open. Everything that moves — the countdown, the throw order, the dice — is
-driven by the server's timestamps corrected by that offset, so every client shows the same moment.
+`roundStore` holds the active round (the book's events) and the player's `Bet`. The dice are sampled from the
+keyframes at the local replay time; nothing the client does can change the result.
 
 ## 30. Failure and recovery
 
 Network failure must never create an ambiguous gambling state. On every boot `initSession()` ends in
 `POST /api/game/current`, and `recoverFromServer` makes the stores match it: the balance, the current round and the
-player's bet on it. After that the websocket takes over, and **every (re)connect begins with the server resending the
-current snapshot** (including the keyframes and `playbackStartsAt` mid-round), so a dropped connection or a reload
-resumes exactly where the round is — a late joiner picks up the dice mid-air. Nothing needs persisting on the client.
-A disconnect never affects the simulation or settlement. The client never assumes "the request probably worked".
+player's bet on it. If the server holds an unfinished round, `/current` returns its book and the client restarts the replay
+(or shows the result if it was already over) - nothing needs persisting on the client. A disconnect never affects
+settlement. The client never assumes "the request probably worked".
 
 ## 31. Idempotency
 
-Operations are protected against duplicates: one bet per player per round (a repeat replaces it, and an identical
-repeat changes nothing), settlement that only ever moves an `open` bet so a round cannot pay twice, and one `/play`
-request in flight at a time on the client. A stake is only taken against a round that is accepting bets.
+Operations are protected against duplicates: one unfinished round per player (a second `/play` is refused until
+`endround`), settlement that only ever moves an `open` bet so a round cannot pay twice, and one `/play` request in
+flight at a time on the client.
 
 ## 32. Security
 
@@ -212,13 +213,13 @@ win amount or completion state. The client may request an operation; the server 
 ## 33. Testing
 
 - **Server** (`pnpm test:server`, `node --test`): the physics (determinism, termination, no tunnelling), scoring,
-  the round loop on mock timers, bets and settlement, the websocket, session, RNG, the debug controls, CORS. The whole
-  game's statistics are `pnpm simulate` (100k rounds). `server/src/test-client.ts` boots a real server per file.
+  book generation, weighted book selection, bets and settlement, session, RNG, the debug controls, CORS. The game's
+  statistics (RTP, hit rate) come from the SDK run (§42). `server/src/test-client.ts` boots a real server per file.
 - **Client** (Vitest + Testing Library, happy-dom): stores, controllers, recovery, bottom bar, modals, the API layer
   with a mocked `fetch`. WebGL needs a real GPU, so `createDiceScene` is tested against a mocked renderer (the scene graph is real) and
   everything that decides what to draw lives in pure, tested helpers.
-- **End to end** (Playwright): the real client against the real mock server — betting, locking, results, a winning
-  and a losing bet, replacing a bet, resuming after a reload. Rounds are global, so these specs run serially.
+- **End to end** (Playwright): the real client against the real mock server — betting, the replay, results, a winning
+  and a losing bet, resuming after a reload.
 
 ## 34. Production server
 
@@ -236,20 +237,16 @@ create, and any 401 clears the token and sends the client back to `loading`.
 
 ## 36. Provably-fair RNG
 
-Each shared round derives deterministically from a fresh **server seed** (its hash published when betting opens,
-revealed with the results), a fixed public **client seed** (`dice-magic`) and the **round number** as the nonce.
-`server/src/rng.ts` is an HMAC-SHA256 byte stream with unbiased `rollInt`, `rollWeighted` and `shuffle`; the
-throwing order and every throw parameter are drawn from it, then the versioned physics config (`PHYSICS_V1`) turns
-them into a result. `POST /api/game/verify` replays a round from its revealed triple and returns the same
-`diceOutcome`. Same inputs, same round — that is the proof. Forced debug rounds intentionally don't verify.
-
-The per-player `/api/seed/*` endpoints are vestigial: a player's own seed pair no longer decides any outcome. They stay
-until the Stake Engine provably-fair protocol is known, when the seed handling moves behind one module.
+**Open.** The Math SDK docs describe pre-generated books and a weighted pick by the RGS, but say nothing about who
+holds the RNG seed or how a player verifies a pick. Until Stake confirms, the mock keeps the HMAC byte stream in
+`server/src/rng.ts` only to choose the sim id, and `POST /api/game/verify` replays a book's round from its seed
+(`PHYSICS_V1` is deterministic, so a book can be regenerated and compared). Neither is a production fairness claim.
+The per-player `/api/seed/*` endpoints and per-round commit/reveal are removed with the shared round.
 
 ## 37. No odds on the client
 
 The client holds **no** copy of the odds or the prices. Anything the player must see about what a round pays arrives
-from the server — a bet carries its own `potentialPayout`. If a game mirrors a roster (symbols, names, art) by hand, a server test should fail when the
+from the server - a bet carries its own `potentialPayout`, and the odds exist only in the SDK output. If a game mirrors a roster (symbols, names, art) by hand, a server test should fail when the
 two drift apart.
 
 ## 38. Rendering split
@@ -268,7 +265,7 @@ client test checks the face drawn up equals the face the server read, from real 
 ## 39. State and headless controllers
 
 Zustand stores live in `src/stores/` and hold **no cross-store subscriptions**. All cross-store effects live in
-`components/system/StoreSync.tsx`, which also owns the round websocket. Round and debug actions that call the API live in headless controllers in the same
+`components/system/StoreSync.tsx`. Round and debug actions that call the API live in headless controllers in the same
 directory (`roundController`, `roundRecovery`, `debugController`); components act through them and through the
 stores, never through `fetch`.
 
@@ -294,3 +291,19 @@ stores, never through `fetch`.
 You should be able to change the server maths without touching animation, art or UI; change the animation without
 touching RNG, bets or payout; swap the mock server for the production one without rewriting the client — and ship a
 new game by replacing the round and scenes, not the plumbing.
+
+## 42. Math SDK and books
+
+The Stake Math SDK (Python >= 3.12; Rust only for its optimiser) is **build-time tooling**. Pipeline:
+
+```text
+generate-rounds.ts (PHYSICS_V1, fixed master seed) → rounds.jsonl → math/games/dice_magic (run_spin() reads round i)
+   → books_<colour>.jsonl.zst + lookUpTable_<colour>.csv + index.json → server/data/ → loaded by the mock RGS at boot
+```
+
+Four bet modes, one per colour, `cost: 1.0`. A book is `{ id, events, payoutMultiplier }` (integer, 100 = 1.0x) and
+`events` are the round's keyframes and per-die results. The lookup table is `simId, weight, payoutMultiplier` (the
+payout must equal the book's). RTP is set by the optimiser through the weights, per colour, so positional bias
+between the fixed start positions is corrected there. The server never edits a published book or table; a physics
+change is a new `PHYSICS_Vn` and a regenerated set. Dice collisions are part of the simulation that makes the books,
+so every replayed round shows real collisions.
