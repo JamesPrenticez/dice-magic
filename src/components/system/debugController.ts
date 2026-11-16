@@ -1,12 +1,19 @@
 // Dev-only actions for the debug dock (VITE_DEBUG). Components never call the API themselves, so the
 // dock goes through here — same rule as roundController.
 
-import { forceOutcome, getBalance, resetBalance, resetSession } from "@api";
+import { addFunds, forceOutcome, getBalance, resetBalance, resetSession } from "@api";
 import { useBalanceStore } from "@stores/balanceStore";
+import type { Colour } from "@type/api";
 
-/** Pins every round to `multiplier` (a value from the server's outcome table); empty clears the pin. */
-export async function forceMultiplier(multiplier: string): Promise<void> {
-	await forceOutcome(multiplier ? { multiplier } : {});
+/** Re-rolls every round until `colour` wins alone; empty clears the override. */
+export async function forceWinner(colour: Colour | ""): Promise<void> {
+	await forceOutcome(colour ? { winner: colour } : {});
+}
+
+/** Adds `amount` (a decimal string like "100.00") to this player's wallet and shows the server's new balance. */
+export async function addDevFunds(amount: string): Promise<void> {
+	const { balance, currency } = await addFunds(amount);
+	useBalanceStore.getState().setBalance(balance, currency);
 }
 
 /** Resets every dev wallet to the server's starting balance and shows it. */

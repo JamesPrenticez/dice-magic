@@ -1,8 +1,9 @@
 import { useState } from "react";
 import styled from "styled-components";
 
-import { forceMultiplier, resetDevBalance, resetDevSession } from "@components/system/debugController";
+import { addDevFunds, forceWinner, resetDevBalance, resetDevSession } from "@components/system/debugController";
 import { Button, Input } from "@game-ui";
+import type { Colour } from "@type/api";
 
 const Dock = styled.div`
 	position: absolute;
@@ -10,25 +11,43 @@ const Dock = styled.div`
 	top: var(--spacing-md);
 	z-index: 10;
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: flex-end;
+	flex-direction: column;
+	align-items: flex-end;
 	gap: var(--spacing-sm);
 	max-width: calc(100vw - var(--spacing-md) * 2);
 	color: var(--color-white);
 	font: var(--font-text-xs);
 `;
 
-const ForceInput = styled(Input)`
+const Panel = styled.div`
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing-sm);
+	padding: var(--spacing-sm);
+	border-radius: 1rem;
+	background: color-mix(in srgb, var(--color-black) 80%, transparent);
+`;
+
+/* An input and the button that acts on it, side by side. */
+const Row = styled.div`
+	display: flex;
+	align-items: flex-end;
+	gap: var(--spacing-sm);
+`;
+
+const Field = styled(Input)`
 	width: 14rem;
 `;
 
 /**
- * Dev controls, mounted only when VITE_DEBUG=true: pin the next rounds to a multiplier, reset the wallet, drop the
- * session. Extend it with the game's own server-side overrides (docs/NEW_GAME.md).
+ * Dev controls, mounted only when VITE_DEBUG=true. A "Debug" button opens the menu: add funds to this wallet, pin the
+ * winning colour, reset every wallet, drop the session. It starts closed so it stays out of the way of the HUD.
+ * Extend it with the game's own server-side overrides (docs/NEW_GAME.md).
  */
 export function DebugDock() {
-	const [multiplier, setMultiplier] = useState("");
+	const [open, setOpen] = useState(false);
+	const [amount, setAmount] = useState("100.00");
+	const [winner, setWinner] = useState("");
 	const [status, setStatus] = useState("");
 
 	const run = (action: () => Promise<void>, done: string) =>
@@ -39,15 +58,28 @@ export function DebugDock() {
 
 	return (
 		<Dock>
-			{status}
-			<ForceInput label="Force multiplier" placeholder="force ×" value={multiplier} onValueChange={setMultiplier} />
-			<Button
-				onClick={() => run(() => forceMultiplier(multiplier), multiplier ? `forcing ×${multiplier}` : "unforced")}
-			>
-				Force
+			<Button aria-expanded={open} aria-controls="debug-menu" onClick={() => setOpen(!open)}>
+				Debug
 			</Button>
-			<Button onClick={() => run(resetDevBalance, "balance reset")}>Reset balance</Button>
-			<Button onClick={() => run(resetDevSession, "session reset")}>Reset session</Button>
+			{open && (
+				<Panel id="debug-menu" role="group" aria-label="Debug menu">
+					{status && <div role="status">{status}</div>}
+					<Row>
+						<Field label="Add funds" placeholder="100.00" value={amount} onValueChange={setAmount} />
+						<Button onClick={() => run(() => addDevFunds(amount), `added ${amount}`)}>Add funds</Button>
+					</Row>
+					<Row>
+						<Field label="Force winner" placeholder="colour" value={winner} onValueChange={setWinner} />
+						<Button
+							onClick={() => run(() => forceWinner(winner as Colour | ""), winner ? `forcing ${winner}` : "unforced")}
+						>
+							Force
+						</Button>
+					</Row>
+					<Button onClick={() => run(resetDevBalance, "balance reset")}>Reset balance</Button>
+					<Button onClick={() => run(resetDevSession, "session reset")}>Reset session</Button>
+				</Panel>
+			)}
 		</Dock>
 	);
 }
