@@ -1,6 +1,6 @@
 import styled from "styled-components";
 
-import type { DiceOutcome } from "@type/api";
+import type { DiceRound } from "@type/api";
 
 import { Dot } from "./Dot";
 
@@ -39,7 +39,7 @@ const Row = styled.tr<{ $winner: boolean; $out: boolean }>`
  * the arena shows "out" instead of a score. Display only — every figure is the server's, rounded for reading
  * (the exact score is what decided the winner).
  */
-export function Scoreboard({ outcome }: { outcome: DiceOutcome }) {
+export function Scoreboard({ outcome }: { outcome: Pick<DiceRound, "dice" | "winners"> }) {
 	return (
 		<Table aria-label="Scores">
 			<thead>

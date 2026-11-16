@@ -14,8 +14,7 @@ const Canvas = styled.canvas`
 `;
 
 /**
- * The 3D arena. Draws every frame from roundStore: the server's keyframes sampled at the server-corrected clock, so
- * every client shows the same throw at the same moment and a late joiner picks up mid-air. Mount it as a sibling of
+ * The 3D arena. Draws every frame from roundStore: the round's keyframes sampled at the local replay time. Mount it as a sibling of
  * the Pixi canvas, beneath the HUD.
  */
 export function DiceScene() {
@@ -31,8 +30,7 @@ export function DiceScene() {
 		observer.observe(el);
 
 		let frame = requestAnimationFrame(function draw() {
-			const { round, clockOffset } = useRoundStore.getState();
-			scene.render(sampleRound(round, Date.now() + clockOffset));
+			scene.render(sampleRound(useRoundStore.getState().round, Date.now()));
 			frame = requestAnimationFrame(draw);
 		});
 

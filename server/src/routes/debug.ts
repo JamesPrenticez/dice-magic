@@ -12,8 +12,6 @@ import { config } from "../config.ts";
 import { getDebugState, resetDebugState, setForcedOutcome, setSimulation } from "../debug-state.ts";
 import { HttpError, route } from "../http.ts";
 import { toCents } from "../money.ts";
-import { roundLoop } from "../roundLoop.ts";
-import { resetSeeds } from "../seeds.ts";
 import { adjustBalance, requireSession, resetBalances, resetSessions } from "../sessions.ts";
 import { COLOURS } from "../sim/config.ts";
 
@@ -84,9 +82,7 @@ if (config.debugControls) {
 	// Drops every session + round + debug override. The client's token dies and it re-launches.
 	route("POST", "/api/debug/reset-session", () => {
 		resetSessions();
-		roundLoop.clearHistory();
 		clearActiveRounds();
-		resetSeeds();
 		resetDebugState();
 		return { ok: true };
 	});

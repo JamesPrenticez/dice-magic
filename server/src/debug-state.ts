@@ -4,9 +4,9 @@
 // other mock-server store.
 //
 // Kept deliberately dumb: it stores loosely-typed values and validates
-// nothing. routes/debug.ts owns validation; roundLoop.ts and http.ts read these.
+// nothing. routes/debug.ts owns validation; rgs.ts and http.ts read these.
 
-/** A forced outcome: re-roll with fresh seeds (so the round will not verify) until this colour is the sole winner. */
+/** A forced outcome: only books this colour wins alone are picked. */
 export interface ForcedOutcome {
 	winner?: string;
 }

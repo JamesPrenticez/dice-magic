@@ -1,6 +1,6 @@
 // In-memory session store. Wiped on server restart — dev only (§16).
 // A session is scoped to one player + game + currency, which is why
-// /api/game/* requests never name the game (§35).
+// /wallet/* requests never name the game (§35).
 
 import { randomUUID } from "node:crypto";
 
@@ -33,7 +33,7 @@ export function getSession(token: string | undefined): Session | undefined {
 	return token ? byToken.get(token) : undefined;
 }
 
-/** Bearer-token gate for /api/game/*, /api/seed/* and /api/session/refresh (§8). */
+/** Bearer-token gate for /api/debug/add-funds and /api/session/refresh (§8). */
 export function requireSession(ctx: Ctx): Session {
 	const auth = ctx.req.headers.authorization;
 	const token = typeof auth === "string" && auth.startsWith("Bearer ") ? auth.slice(7) : undefined;

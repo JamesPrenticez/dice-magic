@@ -1,50 +1,27 @@
 import { create } from "zustand";
 
-import type { Bet, RoundMessage, RoundSnapshot } from "@type/api";
+import type { Round } from "@type/api";
+import type { PlayedRound } from "@utils/playback";
 
-// The authoritative shared round the client is presenting, mirrored from the server
-// (docs/ARCHITECTURE.md §9, §12, §18). Everything here arrives verbatim over the websocket (or the boot-time
-// getCurrent()); no action derives any of it locally. The client never rolls an outcome, never computes a payout
-// and holds no odds — the presentation state machine is a separate thing that reads from here.
+// The round the player is watching (docs/ARCHITECTURE.md §9, §12, §18): the book the server dealt for their bet,
+// plus when its replay started on the local clock. Everything in `round` arrives verbatim from the server — no
+// action derives any of it locally. The client never rolls an outcome, never computes a payout and holds no odds.
 interface RoundStore {
-	/** The latest snapshot of the current round; null until the first server message. */
-	round: RoundSnapshot | null;
-	/** The player's own bet on that round, as the server holds it. */
-	bet: Bet | null;
-	/** Server clock minus local clock, ms, from the last message — add it to Date.now() to get server time. */
-	clockOffset: number;
-	/** Whether the round socket is currently open. */
-	connected: boolean;
-	/** Take the server's latest word on the round and the caller's bet. */
-	applyRound: (round: RoundSnapshot, bet: Bet | null, receivedAt?: number) => void;
-	/** Take a websocket push. */
-	applyMessage: (message: RoundMessage, receivedAt?: number) => void;
-	/** Replace only the bet — e.g. the response to placing one. */
-	setBet: (bet: Bet | null) => void;
-	setConnected: (connected: boolean) => void;
+	/** The round being replayed (or just finished); null until the first bet, or after a reload with nothing to resume. */
+	round: PlayedRound | null;
+	/** The replay is over and the server has paid the round, so the next bet may go in. */
+	finished: boolean;
+	/** Start replaying a round the server dealt. */
+	startRound: (round: Round, startedAt?: number) => void;
+	/** The replay ended and the server settled the round. */
+	finishRound: () => void;
 	clearRound: () => void;
 }
 
-export const useRoundStore = create<RoundStore>((set, get) => ({
+export const useRoundStore = create<RoundStore>(set => ({
 	round: null,
-	bet: null,
-	clockOffset: 0,
-	connected: false,
-	applyRound: (round, bet, receivedAt = Date.now()) => {
-		// The "settled" push leaves out the keyframes the client already holds from "playing" — keep them.
-		const previous = get().round;
-		const playback = round.playback ?? (previous?.roundId === round.roundId ? previous.playback : undefined);
-		set({
-			round: playback ? { ...round, playback } : round,
-			bet,
-			clockOffset: round.serverTime - receivedAt
-		});
-	},
-	applyMessage: (message, receivedAt) => get().applyRound(message.round, message.bet, receivedAt),
-	setBet: bet => set({ bet }),
-	setConnected: connected => set({ connected }),
-	clearRound: () => set({ round: null, bet: null })
+	finished: false,
+	startRound: (round, startedAt = Date.now()) => set({ round: { ...round, startedAt }, finished: false }),
+	finishRound: () => set({ finished: true }),
+	clearRound: () => set({ round: null, finished: false })
 }));
-
-/** Server time now, in ms, corrected for the offset between the server's clock and this one. */
-export const serverNow = () => Date.now() + useRoundStore.getState().clockOffset;

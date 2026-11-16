@@ -1,6 +1,6 @@
 # Dice Magic
 
-A shared-round casino game. Four coloured D20 dice are thrown into a 40 cm arena with no walls; a deterministic server-side physics simulation decides where each lands and which face is up. Score = the face − the die's distance from the centre (cm), the highest surviving score wins, and every player bets on one colour of the same round, watched live in a Three.js arena. Built on a React client and a mock game server that behaves like a real RGS.
+A casino game for Stake Engine. Four coloured D20 dice are thrown into a 40 cm arena with no walls; a deterministic physics simulation decides where each lands and which face is up. Score = the face − the die's distance from the centre (cm), the highest surviving score wins, and each bet on one colour is dealt its own pre-simulated round (a Stake Math SDK "book"), replayed in a Three.js arena. Built on a React client and a mock RGS that speaks Stake's wallet API.
 
 > **The client presents. The server decides.** See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -9,14 +9,16 @@ A shared-round casino game. Four coloured D20 dice are thrown into a 40 cm arena
 ```bash
 pnpm install
 cp .env.example .env     # optional — everything has a dev default
+pnpm math:rounds         # one-off, ~2 min: run the dice physics (see docs/ARCHITECTURE.md §42)
+pnpm math:books          # one-off: build the books into server/data/ (needs the Python setup in CLAUDE.md)
 pnpm dev                 # client on :4200, mock server on :4201
 ```
 
-Needs Node 24 (the server runs TypeScript natively) and pnpm 10.
+Needs Node 24 (the server runs TypeScript natively), pnpm 10 and, to build the books, Python 3.12+.
 
 ## Starting a new game
 
-This repo is the finished Dice Magic, not a template any more. To fork a different game from it, [docs/NEW_GAME.md](docs/NEW_GAME.md) is the checklist from the original boilerplate; the round engine (`server/src/roundLoop.ts`) and the simulation (`server/src/sim/`) are what you would replace.
+This repo is the finished Dice Magic, not a template any more. To fork a different game from it, [docs/NEW_GAME.md](docs/NEW_GAME.md) is the checklist from the original boilerplate; the SDK game (`math/games/dice_magic/`) and the simulation (`server/src/sim/`) are what you would replace.
 
 ## Scripts
 
@@ -37,10 +39,11 @@ This repo is the finished Dice Magic, not a template any more. To fork a differe
 
 ```text
 src/                 the client — nine closed directories (see .claude/docs/ANIMO.md)
-  api/               the only code that knows the wire envelope
+  api/               the only code that knows Stake's RGS wire shapes
   components/        one directory per component; `system/` holds the headless controllers
   game-ui/           the vendored UI kit (buttons, inputs, modal, …) and its design tokens
-server/              the mock game server: round loop, physics sim, websocket, RNG, debug controls, openapi.yaml
+server/              the mock RGS: /wallet/* API, Math SDK book picking, physics sim, debug controls, openapi.yaml
+math/                the vendored Stake Math SDK and our game (games/dice_magic)
 e2e/                 Playwright specs
 docs/                architecture and the new-game checklist
 .claude/             Claude Code config and the Animo skills

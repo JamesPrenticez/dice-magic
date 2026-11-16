@@ -117,37 +117,35 @@ owner: **per-bet rounds** (each bet is dealt its own pre-simulated round), not o
 
 ## Phase C — Mock RGS server
 
-**Done (step 1):** `server/src/routes/rgs.ts` speaks Stake's wallet API: `POST /wallet/authenticate`, `/wallet/balance`,
+**Done.** `server/src/routes/rgs.ts` speaks Stake's wallet API: `POST /wallet/authenticate`, `/wallet/balance`,
 `/wallet/play {sessionID, amount, mode}`, `/wallet/end-round`, `/bet/event`. Integer 6-decimal money, mode = colour,
 `ERR_*` error codes, a paying round waits for end-round, a losing one closes itself, authenticate returns the active
-round so a reload resumes. The session ID is the token from `POST /api/session`. It lives beside the old `/api/*`
-routes so the current client keeps working until Phase D. Its outcome source is a live physics roll per bet
-(`pickRound`); tests are in `routes/rgs.test.ts`. Unconfirmed against a real RGS: the `round` field names, the error
-body, and whether `payoutMultiplier` is decimal (assumed) or the book's integer.
+round so a reload resumes. Outcomes are picked by weight from the SDK books (`books.ts`); the debug forced winner picks
+books that colour wins alone. The session ID is the token from `POST /api/session` (the dev launch). The old
+`/api/game/*`, `/api/seed/*`, `roundLoop.ts`, `ws.ts`, `seeds.ts`, `constants.ts` and the `ws` dependency are deleted.
+Tests: `routes/rgs.test.ts` and `books.test.ts` (against small fixture books from `test-books.ts`).
 
-**Still to do:**
+Unconfirmed against a real RGS: the `round` field names, the error body, and whether `payoutMultiplier` is decimal
+(assumed) or the book's integer. Left in place: the HMAC operator launch behind `/api/session` and
+`/api/session/refresh` (template leftovers; harmless, delete if they get in the way).
 
-- Phase B first: swap `pickRound` for a weighted pick from the SDK books (`index.json`, lookup tables, `.zst` books
-  loaded at boot). Debug "force winner" then picks a book where that colour wins.
-- Delete the old `/api/game/*`, `/api/seed/*`, `roundLoop.ts`, `ws.ts` and the shared-round wire types once the client
-  (Phase D) no longer uses them; replace `/api/session` + operator HMAC with a plain dev launch that returns a
-  `sessionID`.
-- More tests: weighted pick matches the table, tie split and refund through the books.
+## Phase D — Client rewiring (done)
 
-## Phase D — Client rewiring
-
-- `src/types/api.ts` and `src/api/index.ts` (still the only wire-aware file): per-bet play, no websocket.
-- Stores: drop clock offset, socket state, countdown and phase push; `roundStore` holds the active round and its
-  events. A bet starts playback immediately; results then end the round.
-- `dice-scene`, playback and face table are reused as-is; they replay a book's keyframes from a local start time.
-- HUD: colour buttons, stake, bet button, result. No countdown.
+- `src/types/api.ts` and `src/api/index.ts` (still the only wire-aware file) speak `/wallet/*`: `sessionID` from the URL
+  (`?sessionID=&rgs_url=`) or the dev mint, integer money converted to decimal strings at the boundary, no websocket.
+- `roundStore` holds the dealt round plus its local replay start and a `finished` flag. `utils/playback.ts` runs the
+  timeline (2 s announcement, then the keyframes, then results); `StoreSync` calls `end-round` when it ends;
+  `roundRecovery` replays an unpaid round after a reload. Dropped: clock offset, countdown, phase push, sockets.
+- HUD: announced throwing order, "your bet" (stake and colour only, no spoiler), then winner, scoreboard and result.
+  Bet controls lock from the bet until the round is settled.
+- Tests rewritten (vitest and e2e); e2e: win, loss, a second bet, reload mid-round, all on `desktop-chrome`.
 
 ## Phase E — Hardening
 
-- Update `CLAUDE.md`, `docs/ARCHITECTURE.md` (done in Revision 2), `server/openapi.yaml`.
-- Playwright e2e (desktop-chrome): bet on a colour, replay plays, win pays the book's payout, loss pays 0, reload
-  mid-round resumes. Replace the shared-round specs.
-- Run the full verification list below.
+- Done: `CLAUDE.md`, `docs/ARCHITECTURE.md`, README, `NEW_GAME.md`, `server/openapi.yaml`, e2e specs, the verification list.
+- Left: confirm the unconfirmed RGS details with Stake (above); the size and memory questions in Risks; whether to keep
+  or drop the HMAC operator launch; run the e2e on Firefox, Safari and the mobile projects; the manual check of the
+  real flow in a browser.
 
 ## Superseded
 

@@ -50,5 +50,3 @@ export function startTestServer(port: number) {
 
 	return { base, call, newSession };
 }
-
-export const startBody = (stake: unknown, colour: unknown = "red") => ({ message: { start: { stake, colour } } });

@@ -1,5 +1,5 @@
-// The Dice Magic round outcome: scoring a finished simulation and the pure, deterministic roll that POST
-// /api/game/verify replays. Betting and settlement live in roundLoop.ts.
+// The Dice Magic round outcome: scoring a finished simulation and the pure, deterministic roll that
+// server/scripts/generate-rounds.ts turns into the Math SDK's books. Bets and payouts live in routes/rgs.ts.
 
 import { type Colour, COLOURS } from "./sim/config.ts";
 import type { Quat, Vec3 } from "./sim/math.ts";

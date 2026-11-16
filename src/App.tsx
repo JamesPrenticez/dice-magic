@@ -14,8 +14,8 @@ import { placeBet } from "@components/system/roundController";
 import { StoreSync } from "@components/system/StoreSync";
 import { DEBUG } from "@constants/config";
 import { useGameBootstrap } from "@hooks/useGameBootstrap";
+import { useRoundStage } from "@hooks/useRoundStage";
 import { type GamePhase, useGameStore } from "@stores/gameStore";
-import { useRoundStore } from "@stores/roundStore";
 
 const Root = styled.div`
 	position: relative;
@@ -38,16 +38,15 @@ extend({ Container, Graphics, Sprite, Text });
  * Mounts the one <Application> for the whole game (docs/ARCHITECTURE.md §38) and runs the
  * loading → game phase machine. HTML overlays are siblings of the canvas, never its children.
  *
- * Rounds are shared and run on the server's clock: StoreSync mirrors each phase change into roundStore, the 3D arena
- * (a sibling canvas, beneath the HUD) replays the server's dice, and the player's only action is placing — or
- * replacing — a bet while betting is open. The Pixi canvas stays as the shell for loading and boot assets.
+ * Each bet is its own round: the server deals it, roundStore holds it, the 3D arena (a sibling canvas, beneath the
+ * HUD) replays its dice, and StoreSync settles it when the replay ends. The player's only action is placing a bet.
+ * The Pixi canvas stays as the shell for loading and boot assets.
  */
 export function App() {
 	const phase = useGameStore(state => state.phase);
 	const { onInit, progress } = useGameBootstrap();
 
-	const roundPhase = useRoundStore(state => state.round?.phase);
-	const settled = useRoundStore(state => !!state.bet && state.bet.status !== "open");
+	const stage = useRoundStage();
 
 	const onPlay = () => placeBet().catch(console.error);
 
@@ -63,7 +62,7 @@ export function App() {
 			{phase === "game" && <DiceScene />}
 
 			<StoreSync />
-			<AudioSync playing={roundPhase === "playing"} resultOpen={roundPhase === "results" && settled} />
+			<AudioSync playing={stage === "announcing" || stage === "playing"} resultOpen={stage === "results"} />
 
 			{phase === "loading" && <LoadingScreen progress={progress} />}
 

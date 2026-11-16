@@ -10,7 +10,7 @@ import { BottomBar } from "./bottom-bar";
 
 beforeEach(() => {
 	useBetStore.setState({ chip: 100, colour: null });
-	useRoundStore.setState({ round: makeRound({ phase: "betting" }), bet: null });
+	useRoundStore.setState({ round: null, finished: false });
 });
 
 it("keeps the bet button off until a colour is picked, then calls onPlay when it is tapped", () => {
@@ -26,7 +26,7 @@ it("keeps the bet button off until a colour is picked, then calls onPlay when it
 	expect(onPlay).toHaveBeenCalledOnce();
 });
 
-it("offers all four colours and lets the pick change before betting closes", () => {
+it("offers all four colours and lets the pick change before a bet is placed", () => {
 	render(<BottomBar onPlay={() => {}} />);
 	for (const name of ["red", "green", "blue", "purple"]) {
 		expect(screen.getByRole("button", { name })).toBeInTheDocument();
@@ -37,9 +37,9 @@ it("offers all four colours and lets the pick change before betting closes", () 
 	expect(useBetStore.getState().colour).toBe("purple");
 });
 
-it("locks the bet button, colours and stake once betting has closed", () => {
+it("locks the bet button, colours and stake while a round is playing", () => {
 	useBetStore.setState({ colour: "red" });
-	useRoundStore.setState({ round: makeRound({ phase: "playing" }) });
+	useRoundStore.getState().startRound(makeRound());
 	render(<BottomBar onPlay={() => {}} />);
 
 	expect(screen.getByRole("button", { name: "Bet" })).toBeDisabled();
@@ -47,11 +47,14 @@ it("locks the bet button, colours and stake once betting has closed", () => {
 	expect(screen.getByRole("button", { name: "increase bet" })).toBeDisabled();
 });
 
-it("is locked before the first server message arrives", () => {
-	useRoundStore.setState({ round: null });
+it("unlocks again once the round has been settled", () => {
+	useBetStore.setState({ colour: "red" });
+	useRoundStore.getState().startRound(makeRound());
+	useRoundStore.getState().finishRound();
 	render(<BottomBar onPlay={() => {}} />);
 
-	expect(screen.getByRole("button", { name: "green" })).toBeDisabled();
+	expect(screen.getByRole("button", { name: "green" })).toBeEnabled();
+	expect(screen.getByRole("button", { name: "Bet" })).toBeEnabled();
 });
 
 it("shows the stake as the total, and follows it as the stake changes", () => {
@@ -72,8 +75,8 @@ it("opens the stake quick-select popup and picks a value from it", () => {
 	expect(useBetStore.getState().chip).toBe(500);
 });
 
-it("toggles mute from the audio button, even once betting has closed", () => {
-	useRoundStore.setState({ round: makeRound({ phase: "results" }) });
+it("toggles mute from the audio button, even while a round is playing", () => {
+	useRoundStore.getState().startRound(makeRound());
 	render(<BottomBar onPlay={() => {}} />);
 
 	fireEvent.click(screen.getByRole("button", { name: "Mute" }));

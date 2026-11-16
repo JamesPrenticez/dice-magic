@@ -5,7 +5,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { WIN_MULTIPLIER } from "./constants.ts";
 import { rollDiceRound, scoreDice } from "./rounds.ts";
 import { type Colour, COLOURS, PHYSICS_V1 } from "./sim/config.ts";
 import { simulate } from "./sim/simulate.ts";
@@ -98,20 +97,4 @@ test("winners are exactly the surviving dice holding the maximum score", () => {
 		);
 		assert.ok(winners.length >= 1);
 	}
-});
-
-// --- House edge ---
-
-/** The game's target return to player. The Math SDK tunes every colour to it (math/games/dice_magic/run.py). */
-const TARGET_RTP = 0.95;
-
-test("the win multiplier gives the target RTP, because the four colours win equally often", () => {
-	// A flat bet on any colour wins a quarter of the time (a one-off 100k-round batch measured 24.8–25.1% per colour, colour
-	// χ² 1.58, RTP 95.00%), so the return is the multiplier over four. Later throwers win very slightly more often
-	// (24.5% first → 25.4% last), which doesn't touch this: the throwing order is a uniform shuffle of the colours.
-	// If the physics changes, regenerate the books (`pnpm math:rounds`, `pnpm math:books`) and compare the colours' win rates.
-	assert.ok(
-		Math.abs(Number(WIN_MULTIPLIER) / COLOURS.length - TARGET_RTP) < 0.005,
-		`RTP ${Number(WIN_MULTIPLIER) / 4}`
-	);
 });

@@ -5,7 +5,7 @@
 <!-- Project-specific architecture, commands, and conventions go below. -->
 
 This is **Dice Magic**: four server-simulated D20s are thrown into a 40 cm wall-less arena, and every player bets
-on one colour of the same shared round. Score = face − distance from the centre (cm); the highest surviving score
+on one colour; each bet is dealt its own pre-simulated round (a Stake Math SDK "book") to watch. Score = face − distance from the centre (cm); the highest surviving score
 wins. It grew out of the `game-template` boilerplate. The build plan is [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md), the
 design is [docs/DICE-MAGIC-SPEC.md](docs/DICE-MAGIC-SPEC.md).
 
@@ -15,9 +15,9 @@ design is [docs/DICE-MAGIC-SPEC.md](docs/DICE-MAGIC-SPEC.md).
   come from the Stake Math SDK (vendored in `math/`, pinned in `math/SDK_VERSION`): `pnpm math:rounds` runs the physics
   into `math/games/dice_magic/rounds/`, then `pnpm math:books` (Python 3.12+, in `math/env`; `pip install -r
 math/requirements.txt` minus its `-e` line, then `pip install -e math`) turns them into books, tunes the lookup-table
-  weights to 95% RTP and writes `server/data/`. The odds are `WIN_MULTIPLIER` in
-  `math/games/dice_magic/game_config.py` and nowhere else; `server/src/books.ts` just picks a book by weight. (The old
-  shared round loop, `roundLoop.ts`, and its `constants.ts` multiplier go in BUILD-PLAN Phase D.)
+  weights to 95% RTP and writes `server/data/` (the mock and the e2e specs need it; it is gitignored). The odds are
+  `WIN_MULTIPLIER` in `math/games/dice_magic/game_config.py` and nowhere else; `server/src/books.ts` just picks a book
+  by weight and `server/src/routes/rgs.ts` is the mock of Stake's `/wallet/*` API, which `src/api` speaks.
 - The die's face table exists on both sides (`server/src/sim/d20.ts`, `src/components/dice-scene/dieGeometry.ts`);
   a test on each pins the same numbers — change one and you must change the other.
 - Per-game values live in `src/constants/config.ts` (`GAME_ID`, `GAME_TITLE`); every localStorage key derives

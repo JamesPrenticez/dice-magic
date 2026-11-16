@@ -152,12 +152,11 @@ interface BottomBarProps {
 
 /**
  * Mobile-first bottom UI: balance, total bet, the colour and stake pickers and the call-to-action, plus audio and
- * menu. Betting is only open during the round's betting phase; the bet controls lock from the moment it closes
- * until the next round opens.
+ * menu. The bet controls lock from the moment a bet is placed until its round has played out and been settled.
  */
 export const BottomBar = ({ onPlay }: BottomBarProps) => {
 	const [volumeOpen, setVolumeOpen] = useState(false);
-	const locked = useRoundStore(s => s.round?.phase !== "betting");
+	const locked = useRoundStore(s => !!s.round && !s.finished);
 	const colour = useBetStore(s => s.colour);
 
 	return (

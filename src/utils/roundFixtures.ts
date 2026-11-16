@@ -1,31 +1,15 @@
-// Test-only builders for the wire shapes the shared round produces. Shared by the store, controller and component
-// tests so each one states only what it cares about.
+// Test-only builders for the shapes a dealt round produces. Shared by the store, controller and component tests so
+// each one states only what it cares about.
 
-import type { Bet, DiceOutcome, Playback, RoundMessage, RoundSnapshot } from "@type/api";
+import type { DiceResult, DiceRound, Round } from "@type/api";
 
-export const makeRound = (overrides: Partial<RoundSnapshot> = {}): RoundSnapshot => ({
-	roundId: "r1",
-	number: 1,
-	phase: "betting",
-	serverTime: 1_000_000,
-	deadline: 1_010_000,
-	serverSeedHash: "h".repeat(64),
-	clientSeed: "dice-magic",
-	nonce: 1,
-	...overrides
-});
+import type { PlayedRound } from "./playback";
 
-export const makeBet = (overrides: Partial<Bet> = {}): Bet => ({
-	id: "b1",
-	roundId: "r1",
-	colour: "red",
-	stake: "1.00",
-	status: "open",
-	potentialPayout: "3.80",
-	...overrides
-});
-
-export const makePlayback = (overrides: Partial<Playback> = {}): Playback => ({
+export const makeDiceRound = (overrides: Partial<DiceRound> = {}): DiceRound => ({
+	version: "physics-v1",
+	order: ["red", "green", "blue", "purple"],
+	dice: [],
+	winners: ["red"],
 	keyframeHz: 30,
 	keyframes: [],
 	thrownAt: [0, 1.2, 2.4, 3.6],
@@ -33,18 +17,30 @@ export const makePlayback = (overrides: Partial<Playback> = {}): Playback => ({
 	...overrides
 });
 
-/** A minimal outcome with the given winners; the dice array is not filled in. */
-export const makeOutcome = (winners: DiceOutcome["winners"] = ["red"]): DiceOutcome => ({
-	version: "physics-v1",
-	order: ["red", "green", "blue", "purple"],
-	throws: [],
-	dice: [],
-	winners
+/** One scored die per colour; `eliminated` colours get no score. */
+export const makeDice = (eliminated: string[] = []): DiceResult[] =>
+	(["red", "green", "blue", "purple"] as const).map(colour => ({
+		colour,
+		face: 10,
+		distance: 2.5,
+		eliminated: eliminated.includes(colour),
+		score: eliminated.includes(colour) ? null : 7.5,
+		position: [0, 0, 0],
+		orientation: [1, 0, 0, 0]
+	}));
+
+export const makeRound = (overrides: Partial<Round> = {}): Round => ({
+	betId: "b1",
+	colour: "red",
+	stake: "1.00",
+	payout: "3.80",
+	active: true,
+	dice: makeDiceRound(),
+	...overrides
 });
 
-export const makeMessage = (overrides: Partial<RoundMessage> = {}): RoundMessage => ({
-	type: "state",
-	round: makeRound(),
-	bet: null,
+export const makePlayed = (overrides: Partial<PlayedRound> = {}): PlayedRound => ({
+	...makeRound(),
+	startedAt: 1_000,
 	...overrides
 });

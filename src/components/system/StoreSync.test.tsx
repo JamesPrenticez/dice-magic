@@ -1,36 +1,32 @@
-import { render } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { act, render } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { useBalanceStore } from "@stores/balanceStore";
 import { useGameStore } from "@stores/gameStore";
 import { useRoundStore } from "@stores/roundStore";
-import { makeBet, makeMessage, makeRound } from "@utils/roundFixtures";
+import { ANNOUNCE_MS } from "@utils/playback";
+import { makeDiceRound, makeRound } from "@utils/roundFixtures";
 
 import { StoreSync } from "./StoreSync";
 
-type Handlers = { onMessage: (m: ReturnType<typeof makeMessage>) => void; onStatus: (c: boolean) => void };
-
-const api = vi.hoisted(() => ({
-	connectRounds: vi.fn(),
-	setOnSessionExpired: vi.fn(),
-	getBalance: vi.fn()
-}));
+const api = vi.hoisted(() => ({ setOnSessionExpired: vi.fn(), endRound: vi.fn() }));
 vi.mock("@api", () => api);
 
-const close = vi.fn();
-let handlers: Handlers;
-
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 	vi.resetAllMocks();
-	api.connectRounds.mockImplementation((h: Handlers) => {
-		handlers = h;
-		return close;
-	});
-	api.getBalance.mockResolvedValue({ balance: "1028.00", currency: "USD" });
+	api.endRound.mockResolvedValue({ balance: "1003.80", currency: "USD" });
 	useGameStore.setState({ phase: "loading" });
-	useRoundStore.setState({ round: null, bet: null, connected: false });
+	useRoundStore.setState({ round: null, finished: false });
 	useBalanceStore.setState({ balance: null, currency: null });
 });
+
+afterEach(() => vi.useRealTimers());
+
+const advance = (ms: number) =>
+	act(async () => {
+		await vi.advanceTimersByTimeAsync(ms);
+	});
 
 it("resets the phase to loading when the API layer reports the session expired", () => {
 	useGameStore.setState({ phase: "game" });
@@ -42,41 +38,36 @@ it("resets the phase to loading when the API layer reports the session expired",
 	expect(useGameStore.getState().phase).toBe("loading");
 });
 
-it("opens no round socket until the game is up", () => {
+it("settles the round when its replay ends, not before", async () => {
 	render(<StoreSync />);
-	expect(api.connectRounds).not.toHaveBeenCalled();
+	act(() => useRoundStore.getState().startRound(makeRound({ dice: makeDiceRound({ duration: 4 }) })));
+
+	await advance(ANNOUNCE_MS + 3_900);
+	expect(api.endRound).not.toHaveBeenCalled();
+
+	await advance(200);
+	expect(api.endRound).toHaveBeenCalledOnce();
+	expect(useBalanceStore.getState().balance).toBe("1003.80");
+	expect(useRoundStore.getState().finished).toBe(true);
 });
 
-it("mirrors every pushed round and bet into the round store", () => {
-	useGameStore.setState({ phase: "game" });
+it("settles a resumed round straight away if its replay would already be over", async () => {
 	render(<StoreSync />);
+	act(() =>
+		useRoundStore.getState().startRound(makeRound({ dice: makeDiceRound({ duration: 1 }) }), Date.now() - 60_000)
+	);
 
-	const bet = makeBet();
-	handlers.onMessage(makeMessage({ round: makeRound({ phase: "playing" }), bet }));
+	await advance(0);
 
-	expect(useRoundStore.getState().round?.phase).toBe("playing");
-	expect(useRoundStore.getState().bet).toBe(bet);
+	expect(api.endRound).toHaveBeenCalledOnce();
 });
 
-it("re-reads the balance when a round settles, but not for other pushes", async () => {
-	useGameStore.setState({ phase: "game" });
+it("does not settle twice once finished", async () => {
 	render(<StoreSync />);
+	act(() => useRoundStore.getState().startRound(makeRound({ dice: makeDiceRound({ duration: 1 }) })));
 
-	handlers.onMessage(makeMessage({ type: "state" }));
-	expect(api.getBalance).not.toHaveBeenCalled();
+	await advance(ANNOUNCE_MS + 1_500);
+	await advance(10_000);
 
-	handlers.onMessage(makeMessage({ type: "settled", round: makeRound({ phase: "results" }) }));
-	await vi.waitFor(() => expect(useBalanceStore.getState().balance).toBe("1028.00"));
-});
-
-it("tracks the socket status, and closes it when the game goes away", () => {
-	useGameStore.setState({ phase: "game" });
-	const { unmount } = render(<StoreSync />);
-
-	handlers.onStatus(true);
-	expect(useRoundStore.getState().connected).toBe(true);
-
-	unmount();
-	expect(close).toHaveBeenCalledOnce();
-	expect(useRoundStore.getState().connected).toBe(false);
+	expect(api.endRound).toHaveBeenCalledOnce();
 });

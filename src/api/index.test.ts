@@ -1,23 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GAME_ID } from "@constants/config";
-import type { StartMessage } from "@type/api";
-import { makeBet, makeMessage, makeRound } from "@utils/roundFixtures";
-
-import {
-	addFunds,
-	adoptSessionTokenFromUrl,
-	connectRounds,
-	createSession,
-	getBalance,
-	getCurrent,
-	getHistory,
-	getRound,
-	initSession,
-	placeBet,
-	refreshSession,
-	setOnSessionExpired
-} from "./index";
+import type { RgsRound } from "@type/api";
 
 // The debug helpers refuse to run unless VITE_DEBUG=true, which CI doesn't set.
 vi.mock("@constants/config", async importOriginal => ({
@@ -25,17 +9,21 @@ vi.mock("@constants/config", async importOriginal => ({
 	DEBUG: true
 }));
 
-const TOKEN_KEY = `${GAME_ID}.sessionToken`;
+const SESSION_KEY = `${GAME_ID}.sessionID`;
+const BASE = "http://127.0.0.1:4201";
 
+// The module keeps the session ID in a variable, so each test loads a fresh copy.
+let api: typeof import("./index");
 const fetchMock = vi.fn();
-beforeEach(() => {
+
+beforeEach(async () => {
 	fetchMock.mockReset();
 	vi.stubGlobal("fetch", fetchMock);
 	localStorage.clear();
 	window.history.pushState({}, "", "/");
+	vi.resetModules();
+	api = await import("./index");
 });
-
-const bearerOf = (callIndex: number) => (fetchMock.mock.calls[callIndex][1].headers as Headers).get("authorization");
 
 const jsonRes = (status: number, body: unknown) => ({
 	ok: status >= 200 && status < 300,
@@ -44,324 +32,233 @@ const jsonRes = (status: number, body: unknown) => ({
 	json: async () => body
 });
 
-it("createSession stores the token and later calls send it as a bearer header", async () => {
-	fetchMock.mockResolvedValueOnce(
-		jsonRes(200, {
-			sessionToken: "tok-1",
-			playerId: "p1",
-			currency: "USD",
-			balance: "1000.00"
-		})
-	);
-	const session = await createSession();
-	expect(session.sessionToken).toBe("tok-1");
+const bodyOf = (call: number) => JSON.parse(fetchMock.mock.calls[call][1].body as string);
+const urlOf = (call: number) => fetchMock.mock.calls[call][0] as string;
 
-	fetchMock.mockResolvedValueOnce(jsonRes(200, { balance: "1000.00", currency: "USD" }));
-	await getBalance();
-	const headers = fetchMock.mock.calls[1][1].headers as Headers;
-	expect(headers.get("authorization")).toBe("Bearer tok-1");
-});
+const diceEvent = {
+	index: 0,
+	type: "diceRound",
+	id: 7,
+	version: "physics-v1",
+	order: ["red", "green", "blue", "purple"],
+	dice: [],
+	winners: ["red"],
+	keyframeHz: 30,
+	keyframes: [],
+	thrownAt: [0, 1, 2, 3],
+	duration: 4
+};
 
-it("a 401 fires the session-expired callback and throws", async () => {
-	const expired = vi.fn();
-	setOnSessionExpired(expired);
-	fetchMock.mockResolvedValueOnce(jsonRes(401, { error: { code: "invalid_session", message: "nope" } }));
-	await expect(getCurrent()).rejects.toThrow("nope");
-	expect(expired).toHaveBeenCalledOnce();
-});
+const rgsRound = (overrides: Partial<RgsRound> = {}): RgsRound =>
+	({
+		betID: "bet-1",
+		mode: "red",
+		amount: 1_000_000,
+		payoutMultiplier: 3.8,
+		payout: 3_800_000,
+		active: true,
+		state: [diceEvent, { index: 1, type: "finalWin", amount: 380 }],
+		...overrides
+	}) as RgsRound;
 
-it("a network failure normalizes to an ApiError without firing session-expired", async () => {
-	const expired = vi.fn();
-	setOnSessionExpired(expired);
-	fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-	await expect(getBalance()).rejects.toMatchObject({ code: "network_error" });
-	expect(expired).not.toHaveBeenCalled();
-});
+const authenticated = (round: RgsRound | null = null) =>
+	jsonRes(200, { balance: { amount: 1_000_000_000, currency: "USD" }, config: {}, round });
 
-it("refreshSession rotates the stored token", async () => {
-	fetchMock.mockResolvedValueOnce(
-		jsonRes(200, {
-			sessionToken: "tok-2",
-			playerId: "p1",
-			currency: "USD",
-			balance: "1000.00"
-		})
-	);
-	const refreshed = await refreshSession();
-	expect(refreshed.sessionToken).toBe("tok-2");
+describe("initSession", () => {
+	it("authenticates with the sessionID Stake launched the game with", async () => {
+		window.history.pushState({}, "", "/?sessionID=stake-1");
+		fetchMock.mockResolvedValueOnce(authenticated());
 
-	fetchMock.mockResolvedValueOnce(jsonRes(200, { balance: "1000.00", currency: "USD" }));
-	await getBalance();
-	const headers = fetchMock.mock.calls[1][1].headers as Headers;
-	expect(headers.get("authorization")).toBe("Bearer tok-2");
-});
+		const current = await api.initSession();
 
-it("adoptSessionTokenFromUrl adopts and strips the token, keeping other params", async () => {
-	window.history.pushState({}, "", "/?sessionToken=abc123&other=1");
-	expect(adoptSessionTokenFromUrl()).toBe(true);
-	expect(window.location.search).toBe("?other=1");
+		expect(urlOf(0)).toBe(`${BASE}/wallet/authenticate`);
+		expect(bodyOf(0)).toEqual({ sessionID: "stake-1" });
+		expect(current).toEqual({ balance: "1000.00", currency: "USD", round: null });
+		expect(localStorage.getItem(SESSION_KEY)).toBe("stake-1");
+	});
 
-	fetchMock.mockResolvedValueOnce(jsonRes(200, { balance: "1000.00", currency: "USD" }));
-	await getBalance();
-	const headers = fetchMock.mock.calls[0][1].headers as Headers;
-	expect(headers.get("authorization")).toBe("Bearer abc123");
-});
+	it("restores a stored session instead of minting a new one", async () => {
+		localStorage.setItem(SESSION_KEY, "stored");
+		vi.resetModules();
+		api = await import("./index");
+		fetchMock.mockResolvedValueOnce(authenticated());
 
-it("adoptSessionTokenFromUrl returns false when no token is present", () => {
-	window.history.pushState({}, "", "/?other=1");
-	expect(adoptSessionTokenFromUrl()).toBe(false);
-});
+		await api.initSession();
 
-/** The bet the server confirms from `play`. */
-const placed = { roundId: "r1", bet: makeBet({ colour: "blue", stake: "5.00" }), metadata: { balance: "0" } };
+		expect(fetchMock).toHaveBeenCalledOnce();
+		expect(bodyOf(0)).toEqual({ sessionID: "stored" });
+	});
 
-it("placeBet wraps the stake and colour in the start envelope and resolves to the confirmed bet", async () => {
-	const start: StartMessage = { stake: "5.00", colour: "blue" };
-	fetchMock.mockResolvedValueOnce(jsonRes(200, { roundId: "r1", message: placed }));
+	it("mints a dev session when there is none, and authenticates with its token", async () => {
+		fetchMock
+			.mockResolvedValueOnce(
+				jsonRes(200, { sessionToken: "dev-1", playerId: "p", currency: "USD", balance: "1000.00" })
+			)
+			.mockResolvedValueOnce(authenticated());
 
-	expect(await placeBet(start)).toEqual(placed);
-	const [url, init] = fetchMock.mock.calls[0];
-	expect(url).toContain("/api/game/play");
-	expect(JSON.parse(init.body as string)).toEqual({
-		message: { start: { stake: "5.00", colour: "blue" } }
+		await api.initSession();
+
+		expect(urlOf(0)).toBe(`${BASE}/api/session`);
+		expect(bodyOf(1)).toEqual({ sessionID: "dev-1" });
+		expect(localStorage.getItem(SESSION_KEY)).toBe("dev-1");
+	});
+
+	it("drops a stale stored session (ERR_IS), tells the app, and mints a fresh one", async () => {
+		localStorage.setItem(SESSION_KEY, "stale");
+		vi.resetModules();
+		api = await import("./index");
+		const expired = vi.fn();
+		api.setOnSessionExpired(expired);
+		fetchMock
+			.mockResolvedValueOnce(jsonRes(400, { error: "ERR_IS", message: "expired" }))
+			.mockResolvedValueOnce(
+				jsonRes(200, { sessionToken: "fresh", playerId: "p", currency: "USD", balance: "1000.00" })
+			)
+			.mockResolvedValueOnce(authenticated());
+
+		await api.initSession();
+
+		expect(expired).toHaveBeenCalledOnce();
+		expect(bodyOf(2)).toEqual({ sessionID: "fresh" });
+	});
+
+	it("rethrows anything that is not a stale session", async () => {
+		localStorage.setItem(SESSION_KEY, "stored");
+		vi.resetModules();
+		api = await import("./index");
+		fetchMock.mockResolvedValueOnce(jsonRes(500, { error: "ERR_GEN", message: "boom" }));
+
+		await expect(api.initSession()).rejects.toMatchObject({ status: 500, code: "ERR_GEN" });
+	});
+
+	it("talks to the RGS Stake names in rgs_url", async () => {
+		window.history.pushState({}, "", "/?sessionID=s&rgs_url=rgs.example.com");
+		fetchMock.mockResolvedValueOnce(authenticated());
+
+		await api.initSession();
+
+		expect(urlOf(0)).toBe("https://rgs.example.com/wallet/authenticate");
 	});
 });
 
-it("a second placeBet is rejected while the first is still in flight", async () => {
-	let release!: (v: unknown) => void;
-	fetchMock.mockImplementationOnce(() => new Promise(r => (release = r)));
-
-	const first = placeBet({ stake: "5.00", colour: "red" });
-	await expect(placeBet({ stake: "5.00", colour: "green" })).rejects.toMatchObject({
-		code: "request_in_flight"
+describe("the round", () => {
+	beforeEach(async () => {
+		window.history.pushState({}, "", "/?sessionID=s1");
+		fetchMock.mockResolvedValueOnce(authenticated());
+		await api.initSession();
+		fetchMock.mockClear();
 	});
 
-	release(jsonRes(200, { roundId: "r1", message: placed }));
-	await first;
-	expect(fetchMock).toHaveBeenCalledOnce();
+	it("turns the RGS round into decimal money and a replay without its event bookkeeping", async () => {
+		fetchMock.mockResolvedValueOnce(authenticated(rgsRound()));
 
-	// lock released — a later call goes through
-	fetchMock.mockResolvedValueOnce(jsonRes(200, { roundId: "r1", message: placed }));
-	await placeBet({ stake: "5.00", colour: "green" });
-	expect(fetchMock).toHaveBeenCalledTimes(2);
-});
+		const { round } = await api.getCurrent();
 
-it("placeBet surfaces the server's betting_closed refusal", async () => {
-	fetchMock.mockResolvedValueOnce(jsonRes(409, { error: { code: "betting_closed", message: "closed" } }));
-	await expect(placeBet({ stake: "1.00", colour: "red" })).rejects.toMatchObject({
-		status: 409,
-		code: "betting_closed"
-	});
-});
-
-it("getRound requests the round endpoint", async () => {
-	fetchMock.mockResolvedValueOnce(jsonRes(200, makeRound({ phase: "results" })));
-	const round = await getRound("r1");
-	expect(round.phase).toBe("results");
-	expect(fetchMock.mock.calls[0][0]).toContain("/api/game/round/r1");
-});
-
-it("getHistory requests the history endpoint", async () => {
-	fetchMock.mockResolvedValueOnce(jsonRes(200, { bets: [] }));
-	expect(await getHistory()).toEqual({ bets: [] });
-	expect(fetchMock.mock.calls[0][0]).toContain("/api/game/history");
-});
-
-it("addFunds posts the amount with the session token and returns the new balance", async () => {
-	await withToken();
-	fetchMock.mockResolvedValueOnce(jsonRes(200, { balance: "1100.00", currency: "USD" }));
-
-	expect(await addFunds("100.00")).toEqual({ balance: "1100.00", currency: "USD" });
-
-	const [url, init] = fetchMock.mock.calls[1];
-	expect(url).toContain("/api/debug/add-funds");
-	expect(JSON.parse(init.body as string)).toEqual({ amount: "100.00" });
-	expect((init.headers as Headers).get("authorization")).toBe("Bearer ws-tok");
-});
-
-// --- The round socket ---
-
-class FakeSocket {
-	static instances: FakeSocket[] = [];
-	onopen: (() => void) | null = null;
-	onmessage: ((e: { data: string }) => void) | null = null;
-	onclose: (() => void) | null = null;
-	close = vi.fn();
-	constructor(public url: string) {
-		FakeSocket.instances.push(this);
-	}
-}
-const lastSocket = () => FakeSocket.instances[FakeSocket.instances.length - 1];
-
-const socketHandlers = () => ({ onMessage: vi.fn(), onStatus: vi.fn() });
-
-async function withToken() {
-	fetchMock.mockResolvedValueOnce(
-		jsonRes(200, { sessionToken: "ws-tok", playerId: "p", currency: "USD", balance: "1.00" })
-	);
-	await createSession();
-}
-
-describe("connectRounds", () => {
-	beforeEach(() => {
-		FakeSocket.instances = [];
-		vi.stubGlobal("WebSocket", FakeSocket);
-		vi.useFakeTimers();
-	});
-	afterEach(() => vi.useRealTimers());
-
-	it("connects to /ws with the session token and reports the status", async () => {
-		await withToken();
-		const handlers = socketHandlers();
-		connectRounds(handlers);
-
-		expect(lastSocket().url).toMatch(/^ws:\/\/.*\/ws\?token=ws-tok$/);
-		lastSocket().onopen?.();
-		expect(handlers.onStatus).toHaveBeenLastCalledWith(true);
+		expect(round).toEqual({
+			betId: "bet-1",
+			colour: "red",
+			stake: "1.00",
+			payout: "3.80",
+			active: true,
+			dice: {
+				version: "physics-v1",
+				order: ["red", "green", "blue", "purple"],
+				dice: [],
+				winners: ["red"],
+				keyframeHz: 30,
+				keyframes: [],
+				thrownAt: [0, 1, 2, 3],
+				duration: 4
+			}
+		});
 	});
 
-	it("passes round messages through and ignores anything else", async () => {
-		await withToken();
-		const handlers = socketHandlers();
-		connectRounds(handlers);
-
-		const message = makeMessage();
-		lastSocket().onmessage?.({ data: JSON.stringify(message) });
-		lastSocket().onmessage?.({ data: "not json" });
-		lastSocket().onmessage?.({ data: JSON.stringify({ hello: "world" }) });
-
-		expect(handlers.onMessage).toHaveBeenCalledOnce();
-		expect(handlers.onMessage).toHaveBeenCalledWith(message);
+	it("rejects a round that carries no dice to replay", async () => {
+		fetchMock.mockResolvedValueOnce(authenticated(rgsRound({ state: [] })));
+		await expect(api.getCurrent()).rejects.toMatchObject({ code: "bad_round" });
 	});
 
-	it("reconnects with backoff after a drop, and starts the backoff over once it is back", async () => {
-		await withToken();
-		const handlers = socketHandlers();
-		connectRounds(handlers);
-		expect(FakeSocket.instances).toHaveLength(1);
+	it("placeBet sends integer micro-units and the colour as the mode, and returns the debited balance", async () => {
+		fetchMock.mockResolvedValueOnce(
+			jsonRes(200, { balance: { amount: 999_000_000, currency: "USD" }, round: rgsRound() })
+		);
 
-		lastSocket().onclose?.();
-		expect(handlers.onStatus).toHaveBeenLastCalledWith(false);
-		vi.advanceTimersByTime(999);
-		expect(FakeSocket.instances).toHaveLength(1);
-		vi.advanceTimersByTime(1);
-		expect(FakeSocket.instances).toHaveLength(2);
+		const result = await api.placeBet({ stake: "1.00", colour: "red" });
 
-		lastSocket().onclose?.(); // second failure in a row waits twice as long
-		vi.advanceTimersByTime(1999);
-		expect(FakeSocket.instances).toHaveLength(2);
-		vi.advanceTimersByTime(1);
-		expect(FakeSocket.instances).toHaveLength(3);
-
-		lastSocket().onopen?.(); // connected again — backoff resets
-		lastSocket().onclose?.();
-		vi.advanceTimersByTime(1000);
-		expect(FakeSocket.instances).toHaveLength(4);
+		expect(urlOf(0)).toBe(`${BASE}/wallet/play`);
+		expect(bodyOf(0)).toEqual({ sessionID: "s1", amount: 1_000_000, mode: "red" });
+		expect(result).toMatchObject({ balance: "999.00", currency: "USD", round: { betId: "bet-1" } });
 	});
 
-	it("stops for good once closed", async () => {
-		await withToken();
-		const close = connectRounds(socketHandlers());
-		const socket = lastSocket();
+	it("converts a fractional stake exactly", async () => {
+		fetchMock.mockResolvedValueOnce(jsonRes(200, { balance: { amount: 0, currency: "USD" }, round: rgsRound() }));
+		await api.placeBet({ stake: "0.10", colour: "blue" });
+		expect(bodyOf(0).amount).toBe(100_000);
+	});
 
-		close();
-		expect(socket.close).toHaveBeenCalledOnce();
-		socket.onclose?.();
-		vi.advanceTimersByTime(60_000);
-		expect(FakeSocket.instances).toHaveLength(1);
+	it("allows one play request at a time", async () => {
+		let release!: (v: unknown) => void;
+		fetchMock.mockReturnValueOnce(new Promise(resolve => (release = resolve)));
+
+		const first = api.placeBet({ stake: "1.00", colour: "red" });
+		await expect(api.placeBet({ stake: "1.00", colour: "red" })).rejects.toMatchObject({ code: "request_in_flight" });
+
+		release(jsonRes(200, { balance: { amount: 0, currency: "USD" }, round: rgsRound() }));
+		await first;
+		fetchMock.mockResolvedValueOnce(jsonRes(200, { balance: { amount: 0, currency: "USD" }, round: rgsRound() }));
+		await expect(api.placeBet({ stake: "1.00", colour: "red" })).resolves.toBeDefined(); // the flag was released
+	});
+
+	it("surfaces the RGS error code when a bet is refused", async () => {
+		fetchMock.mockResolvedValueOnce(jsonRes(400, { error: "ERR_IPB", message: "Insufficient balance" }));
+		await expect(api.placeBet({ stake: "1.00", colour: "red" })).rejects.toMatchObject({
+			status: 400,
+			code: "ERR_IPB",
+			message: "Insufficient balance"
+		});
+	});
+
+	it("endRound returns the paid balance", async () => {
+		fetchMock.mockResolvedValueOnce(jsonRes(200, { balance: { amount: 1_003_800_000, currency: "USD" } }));
+
+		expect(await api.endRound()).toEqual({ balance: "1003.80", currency: "USD" });
+		expect(urlOf(0)).toBe(`${BASE}/wallet/end-round`);
+		expect(bodyOf(0)).toEqual({ sessionID: "s1" });
+	});
+
+	it("getBalance reads the wallet", async () => {
+		fetchMock.mockResolvedValueOnce(jsonRes(200, { balance: { amount: 250_500_000, currency: "EUR" } }));
+		expect(await api.getBalance()).toEqual({ balance: "250.50", currency: "EUR" });
+	});
+
+	it("reports a network failure as an ApiError", async () => {
+		fetchMock.mockRejectedValueOnce(new Error("offline"));
+		await expect(api.getBalance()).rejects.toMatchObject({ status: 0, code: "network_error", message: "offline" });
+	});
+
+	it("reads the mock's own error shape too", async () => {
+		fetchMock.mockResolvedValueOnce(jsonRes(500, { error: { code: "simulated_error", message: "nope" } }));
+		await expect(api.getBalance()).rejects.toMatchObject({ status: 500, code: "simulated_error" });
 	});
 });
 
-// --- Session lifecycle ---
+describe("dev controls", () => {
+	beforeEach(async () => {
+		window.history.pushState({}, "", "/?sessionID=s1");
+		fetchMock.mockResolvedValueOnce(authenticated());
+		await api.initSession();
+		fetchMock.mockClear();
+	});
 
-const current = (body: Partial<Record<string, unknown>> = {}) =>
-	jsonRes(200, { balance: "1000.00", currency: "USD", round: makeRound(), bet: null, ...body });
+	it("forceOutcome posts the colour, and addFunds identifies the wallet by its session", async () => {
+		fetchMock.mockResolvedValueOnce(jsonRes(200, { forcedOutcome: { winner: "blue" }, simulation: {} }));
+		await api.forceOutcome({ winner: "blue" });
+		expect(urlOf(0)).toBe(`${BASE}/api/debug/force-outcome`);
+		expect(bodyOf(0)).toEqual({ winner: "blue" });
 
-it("createSession persists the token to localStorage; a 401 clears it", async () => {
-	fetchMock.mockResolvedValueOnce(
-		jsonRes(200, {
-			sessionToken: "tok-1",
-			playerId: "p1",
-			currency: "USD",
-			balance: "1000.00"
-		})
-	);
-	await createSession();
-	expect(localStorage.getItem(TOKEN_KEY)).toBe("tok-1");
-
-	fetchMock.mockResolvedValueOnce(jsonRes(401, { error: { code: "invalid_session", message: "nope" } }));
-	await expect(getBalance()).rejects.toThrow("nope");
-	expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
-});
-
-it("initSession adopts a launch-URL token and strips it, then reads current state", async () => {
-	window.history.pushState({}, "", "/?sessionToken=url-tok");
-	fetchMock.mockResolvedValueOnce(current());
-
-	const state = await initSession();
-
-	expect(state.balance).toBe("1000.00");
-	expect(window.location.search).toBe("");
-	expect(localStorage.getItem(TOKEN_KEY)).toBe("url-tok");
-	expect(fetchMock.mock.calls[0][0]).toContain("/api/game/current");
-	expect(bearerOf(0)).toBe("Bearer url-tok");
-});
-
-it("initSession restores a persisted token without minting a new session", async () => {
-	localStorage.setItem(TOKEN_KEY, "stored-tok");
-	fetchMock.mockResolvedValueOnce(current({ round: makeRound({ roundId: "r9" }), bet: makeBet({ roundId: "r9" }) }));
-
-	const state = await initSession();
-
-	expect(state.round.roundId).toBe("r9");
-	expect(state.bet?.roundId).toBe("r9");
-	expect(fetchMock).toHaveBeenCalledOnce();
-	expect(bearerOf(0)).toBe("Bearer stored-tok");
-});
-
-it("initSession mints a fresh session when the persisted token is expired", async () => {
-	localStorage.setItem(TOKEN_KEY, "stale-tok");
-	fetchMock
-		.mockResolvedValueOnce(jsonRes(401, { error: { code: "invalid_session", message: "expired" } }))
-		.mockResolvedValueOnce(
-			jsonRes(200, {
-				sessionToken: "fresh-tok",
-				playerId: "p2",
-				currency: "USD",
-				balance: "1000.00"
-			})
-		)
-		.mockResolvedValueOnce(current());
-
-	await initSession();
-
-	expect(fetchMock.mock.calls[1][0]).toContain("/api/session");
-	expect(bearerOf(2)).toBe("Bearer fresh-tok");
-	expect(localStorage.getItem(TOKEN_KEY)).toBe("fresh-tok");
-});
-
-it("initSession mints a fresh session when nothing is stored", async () => {
-	fetchMock
-		.mockResolvedValueOnce(
-			jsonRes(200, {
-				sessionToken: "new-tok",
-				playerId: "p3",
-				currency: "USD",
-				balance: "1000.00"
-			})
-		)
-		.mockResolvedValueOnce(current());
-
-	await initSession();
-
-	expect(fetchMock.mock.calls[0][0]).toContain("/api/session");
-	expect(fetchMock.mock.calls[1][0]).toContain("/api/game/current");
-});
-
-it("initSession propagates a non-401 failure while validating a restored token", async () => {
-	localStorage.setItem(TOKEN_KEY, "stored-tok");
-	fetchMock.mockResolvedValueOnce(jsonRes(500, { error: { code: "server_error", message: "boom" } }));
-
-	await expect(initSession()).rejects.toThrow("boom");
-	expect(fetchMock).toHaveBeenCalledOnce();
+		fetchMock.mockResolvedValueOnce(jsonRes(200, { balance: "1100.00", currency: "USD" }));
+		expect(await api.addFunds("100.00")).toEqual({ balance: "1100.00", currency: "USD" });
+		expect(fetchMock.mock.calls[1][1].headers).toMatchObject({ authorization: "Bearer s1" });
+		expect(bodyOf(1)).toEqual({ amount: "100.00" });
+	});
 });

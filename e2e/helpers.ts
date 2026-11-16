@@ -22,26 +22,15 @@ export async function settledBalance(page: Page) {
 	return last;
 }
 
-/** Waits for a betting window with enough time left to act in. Rounds are global and run on the server's clock,
- *  so a test may arrive at any point in one. */
-export async function waitForBetting(page: Page, minSeconds = 4) {
-	await expect
-		.poll(
-			async () =>
-				Number(
-					await page
-						.getByRole("timer")
-						.textContent({ timeout: 1000 })
-						.catch(() => "0")
-				),
-			{
-				timeout: 60_000
-			}
-		)
-		.toBeGreaterThanOrEqual(minSeconds);
+/** Picks a colour and presses Bet; resolves with the RGS's /wallet/play response body. */
+export async function placeBet(page: Page, colour: string) {
+	await page.getByRole("button", { name: colour, exact: true }).click();
+	const played = page.waitForResponse(r => r.url().endsWith("/wallet/play") && r.request().method() === "POST");
+	await page.getByRole("button", { name: "Bet", exact: true }).click();
+	return (await played).json();
 }
 
-/** Pins every round to one winning colour (dev server only); `undefined` clears it. */
+/** Only deals rounds this colour wins alone (dev server only, server-wide); `undefined` clears it. */
 export function forceWinner(page: Page, winner?: string) {
 	return page.request.post(`${API}/api/debug/force-outcome`, { data: winner ? { winner } : {} });
 }
