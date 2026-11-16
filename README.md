@@ -25,7 +25,8 @@ This repo is the finished Dice Magic, not a template any more. To fork a differe
 | `pnpm dev`         | Client (Vite) and mock server together                          |
 | `pnpm test`        | Vitest in watch mode (`pnpm exec vitest run` for a single pass) |
 | `pnpm test:server` | The mock server's own tests (`node --test`)                     |
-| `pnpm simulate`    | 100k-round statistics: win rates, RTP, eliminations, bias       |
+| `pnpm math:rounds` | Run the dice physics into rounds for the Math SDK (minutes)     |
+| `pnpm math:books`  | Build books + tuned lookup tables into `server/data/`           |
 | `pnpm e2e:test`    | Playwright, desktop + mobile, three browsers                    |
 | `pnpm lint`        | ESLint                                                          |
 | `pnpm build`       | Typecheck and production build                                  |

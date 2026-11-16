@@ -95,15 +95,25 @@ owner: **per-bet rounds** (each bet is dealt its own pre-simulated round), not o
 - A book line looks like `{"id":0,"payoutMultiplier":200,"events":[{"index":0,"type":"winInfo",...},
 {"index":1,"type":"finalWin","amount":200}],"criteria":"basegame","baseGameWins":2.0,"freeGameWins":0.0}`.
 
-## Phase B — Generate books from the physics
+## Phase B — Generate books from the physics (done)
 
-- `server/scripts/generate-rounds.ts`: run `simulate()` for N seeds (100k+), write `rounds.jsonl` (keyframes,
-  per-die face/distance/score, winners). Deterministic from a fixed master seed.
-- `math/games/dice_magic/`: `game_config.py` (4 `BetMode`s), `gamestate.py` (`run_spin()` loads round _i_ and sets the
-  mode's `payoutMultiplier`), `run.py`. Output to `math/library/`; publish files copied to `server/data/`.
-- Gate: the three files validate against the SDK's checks; per-mode RTP after optimisation within tolerance of the
-  target; no colour's win rate is biased beyond what the weights correct.
-- Replaces the old Phase 6 `pnpm simulate` calibration; `server/scripts/simulate-batch.ts` is deleted once this lands.
+- `server/scripts/generate-rounds.ts` (`pnpm math:rounds`): runs `PHYSICS_V1` for round ids 0..N-1 from a fixed master
+  seed on a worker pool, one `rounds/<id>.json` each (~30 KB). 5,000 rounds take ~2 min on 16 cores.
+- `math/` is a trimmed vendored copy of the SDK (MIT; `math/SDK_VERSION` pins the commit) with our game in
+  `math/games/dice_magic/`: `game_config.py` (four `BetMode`s, **the odds**: 3.8x, tie split, 1x refund),
+  `gamestate.py` (`run_spin(sim)` loads round _sim_ and pays it for the mode's colour), `run.py` (`pnpm math:books`).
+- RTP: `run.py` reweights each colour's lookup table in closed form so RTP is exactly 95%: one factor on the paying
+  rounds. We do **not** run the SDK's Rust optimiser; it solves problems with many win bands and this game has one.
+  Measured at 5,000 rounds the factors are 0.975–1.043, i.e. they only correct sampling noise. An earlier 100k-round
+  physics batch found the four colours win equally often (24.8–25.1%), so there is no positional bias to correct.
+- Output: `math/games/dice_magic/library/publish_files/` copied to `server/data/` (75 MB; generated, gitignored).
+  `config.json` hashes are computed after the tuning so they match.
+- `server/src/books.ts` loads a mode on first use (~0.3 s), indexes line offsets and parses only the picked book
+  (~0.2 ms/pick); every pick checks the lookup row's payout equals the book's. `rgs.ts` now pays the book's
+  `payoutMultiplier`; the server holds no odds. The debug forced winner keeps drawing until a book where that colour
+  wins alone.
+- Measured against the real files: empirical RTP over 20,000 picks is 0.949–0.957 per colour.
+- `server/scripts/simulate-batch.ts` is deleted (done).
 
 ## Phase C — Mock RGS server
 
@@ -172,3 +182,7 @@ Plus: regenerate the books (Phase B) and confirm the SDK's validation and per-mo
 - Convex-polyhedron contact and resting stability in custom physics is the main schedule risk: timebox Phase 1; fallback is the deterministic Rapier build (swap behind `simulate()`).
 - Python + Rust toolchain is new to this repo; the SDK is a build-time dependency only.
 - Pre-generated books are a finite set: more rounds means more variety but bigger files (4 modes × N books).
+- Size: 5,000 rounds are 75 MB published and ~860 MB of server memory once all four modes are loaded (each mode holds
+  its own ~150 MB of decompressed text). Fixes if it bites: fewer rounds, fewer keyframes (30 Hz now), or share one
+  events file across modes. Stake's upload size limit is unknown.
+- Only 5,000 rounds: a player can see a repeat. Raise N (`pnpm math:rounds --rounds`) once the size question is settled.

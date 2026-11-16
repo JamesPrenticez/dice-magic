@@ -1,6 +1,8 @@
 // Mock Game Server configuration. Env-driven with dev-safe defaults so the
 // server runs with zero setup; production wiring replaces these later (§34).
 
+import { fileURLToPath } from "node:url";
+
 const num = (v: string | undefined, fallback: number) => (v ? Number(v) : fallback);
 
 export const config = {
@@ -15,6 +17,8 @@ export const config = {
 	// Per-bet stake limits, enforced server-side on every bet (§13). Decimal strings.
 	minBet: process.env.DEV_MIN_BET ?? "0.10",
 	maxBet: process.env.DEV_MAX_BET ?? "500.00",
+	// Where `pnpm math:build` puts the Math SDK's published files (index.json, lookup tables, books).
+	dataDir: process.env.MATH_DIR ?? fileURLToPath(new URL("../data", import.meta.url)),
 	// Chatty request logging in dev; off in production.
 	logRequests: process.env.NODE_ENV !== "production",
 	// /api/debug/* controls (forced outcomes, resets, latency/error injection).

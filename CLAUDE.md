@@ -11,9 +11,13 @@ design is [docs/DICE-MAGIC-SPEC.md](docs/DICE-MAGIC-SPEC.md).
 
 - Architecture and the rules for working in it: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (§40 is the short
   list — the client presents, the server decides).
-- The physics is `server/src/sim/` (versioned `PHYSICS_V1`; never edit a published version, add a new one). The
-  round loop, bets and settlement are `server/src/roundLoop.ts`; the odds are `WIN_MULTIPLIER` in
-  `server/src/constants.ts` and nowhere else. `pnpm simulate` runs the 100k-round statistics.
+- The physics is `server/src/sim/` (versioned `PHYSICS_V1`; never edit a published version, add a new one). Outcomes
+  come from the Stake Math SDK (vendored in `math/`, pinned in `math/SDK_VERSION`): `pnpm math:rounds` runs the physics
+  into `math/games/dice_magic/rounds/`, then `pnpm math:books` (Python 3.12+, in `math/env`; `pip install -r
+math/requirements.txt` minus its `-e` line, then `pip install -e math`) turns them into books, tunes the lookup-table
+  weights to 95% RTP and writes `server/data/`. The odds are `WIN_MULTIPLIER` in
+  `math/games/dice_magic/game_config.py` and nowhere else; `server/src/books.ts` just picks a book by weight. (The old
+  shared round loop, `roundLoop.ts`, and its `constants.ts` multiplier go in BUILD-PLAN Phase D.)
 - The die's face table exists on both sides (`server/src/sim/d20.ts`, `src/components/dice-scene/dieGeometry.ts`);
   a test on each pins the same numbers — change one and you must change the other.
 - Per-game values live in `src/constants/config.ts` (`GAME_ID`, `GAME_TITLE`); every localStorage key derives

@@ -2,19 +2,17 @@
 // the real thing. A session ID is the session token from POST /api/session; money is an integer with 6 decimals
 // (1_000_000 = 1.00); a bet mode is a colour. Errors are `{ error: "ERR_*", message }`.
 //
-// Interim outcome source: one live physics roll per bet. BUILD-PLAN Phase B replaces `pickRound` with a weighted pick
-// from the SDK's books; the response shapes stay. Unconfirmed against a real RGS: the exact `round` fields, the error
-// body, and whether `payoutMultiplier` is the decimal multiplier (assumed) or the book's integer.
+// Outcomes come from the Math SDK's books (books.ts): a bet picks one by weight and pays its payoutMultiplier. The odds
+// live in math/games/dice_magic, not here. Unconfirmed against a real RGS: the exact `round` fields, the error body,
+// and whether `payoutMultiplier` is the decimal multiplier (assumed) or the book's integer.
 
 import { randomUUID } from "node:crypto";
 
+import { type Book, pickBook } from "../books.ts";
 import { config } from "../config.ts";
-import { WIN_MULTIPLIER } from "../constants.ts";
 import { getForcedOutcome } from "../debug-state.ts";
 import { HttpError, route } from "../http.ts";
 import { toCents } from "../money.ts";
-import { generateSeed } from "../rng.ts";
-import { rollDiceRound } from "../rounds.ts";
 import { adjustBalance, getSession, type Session } from "../sessions.ts";
 import { type Colour, COLOURS } from "../sim/config.ts";
 
@@ -25,8 +23,6 @@ const MAX_BET = toCents(config.maxBet) * MICRO_PER_CENT;
 const BET_LEVELS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 500]
 	.map(v => v * 1_000_000)
 	.filter(v => v >= MIN_BET && v <= MAX_BET);
-/** Same roll count the forced-winner debug control gives up after. */
-const FORCE_ATTEMPTS = 500;
 
 const rgsError = (status: number, code: string, message: string) => {
 	const err = new HttpError(status, code, message);
@@ -47,29 +43,23 @@ interface ActiveRound {
 
 /** One unfinished round per player; a won round stays here until /wallet/end-round pays it. */
 const active = new Map<string, ActiveRound>();
-let nonce = 0;
 
-/** Integer multiplier (100 = 1.0x) a bet on `colour` pays: split on a tie, refunded if every die fell off. */
-export function payoutMultiplier(colour: Colour, winners: readonly Colour[]): number {
-	if (winners.length === 0) return 100;
-	if (!winners.includes(colour)) return 0;
-	return Math.round(toCents(WIN_MULTIPLIER) / winners.length);
-}
-
-/** Rolls one round for a bet on `colour`, honouring the debug forced winner (dev only). */
+/** Picks the book for a bet on `colour`; the debug forced winner keeps drawing until that colour wins alone. */
 function pickRound(colour: Colour) {
 	const want = getForcedOutcome().winner;
-	let rolled = rollDiceRound(generateSeed(), "dice-magic", nonce++);
-	for (let i = 0; want && i < FORCE_ATTEMPTS; i++) {
-		if (rolled.outcome.winners.length === 1 && rolled.outcome.winners[0] === want) break;
-		rolled = rollDiceRound(generateSeed(), "dice-magic", nonce++);
+	let accept: ((book: Book) => boolean) | undefined;
+	if (want) {
+		accept = book => {
+			const winners = book.events.find(e => e.type === "diceRound")?.winners as string[] | undefined;
+			return winners?.length === 1 && winners[0] === want;
+		};
 	}
-	const multiplier = payoutMultiplier(colour, rolled.outcome.winners);
-	const state = [
-		{ index: 0, type: "diceRound", ...rolled.outcome, ...rolled.playback },
-		{ index: 1, type: "finalWin", amount: multiplier }
-	];
-	return { multiplier, state };
+	try {
+		const book = pickBook(config.dataDir, colour, accept);
+		return { multiplier: book.payoutMultiplier, state: book.events };
+	} catch (err) {
+		throw rgsError(500, "ERR_GEN", `Math files are not available: ${err instanceof Error ? err.message : err}`);
+	}
 }
 
 function sessionOf(body: unknown): Session {
