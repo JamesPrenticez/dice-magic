@@ -2,13 +2,14 @@
 
 ## Context
 
-Dice Magic (`docs/DICE-MAGIC-SPEC.md`) is a shared-round casino game: 4 server-simulated D20s (red/green/blue/purple) are thrown into a 10 cm-radius arena. Score = upward face − distance from centre (cm). Players bet one colour at fixed odds. The repo is the `game-template` (Pixi 8 client, hand-rolled `node:http` server, per-player HTTP rounds, no Stake Engine, no websockets, no 3D/physics libs). Decisions made: **Three.js** renderer, **websockets** for the shared round, **custom fixed-step TS physics, server-only** (client plays back keyframes, never re-simulates).
+Dice Magic (`docs/DICE-MAGIC-SPEC.md`) is a shared-round casino game: 4 server-simulated D20s (red/green/blue/purple) are thrown into a 20 cm-radius arena (40 cm diameter) with no side walls. Score = upward face − distance from centre (cm). Players bet one colour at fixed odds. The repo is the `game-template` (Pixi 8 client, hand-rolled `node:http` server, per-player HTTP rounds, no Stake Engine, no websockets, no 3D/physics libs). Decisions made: **Three.js** renderer, **websockets** for the shared round, **custom fixed-step TS physics, server-only** (client plays back keyframes, never re-simulates).
 
 Spec ordering is respected: physics → determinism → scoring → betting/settlement → visuals → polish.
 
 ## Open items to resolve early (spec §14, defaults proposed)
 
-- Dice size: circumradius ~1.2 cm; arena wall height ~1.5 cm (physical wall, elimination when centre r > 10 cm _only if it leaves the arena_ — with a wall, dice can't escape, so elimination needs the wall low enough to hop). **Needs user decision**: raised wall + inner elimination threshold vs. virtual edge.
+- Arena: radius 20 cm, **no side walls** (decided). The floor is a flat disc; a die rolls off the edge and is eliminated once its centre is beyond r = 20 cm. Eliminated dice are removed from collision (or simply fall and are frozen) and can never return. This overrides the spec's 10 cm radius and its "boundary deflects dice" line.
+- Dice size: circumradius ~1.2 cm relative to the 40 cm arena. Throw power range must be calibrated so dice usually stay on the disc but can overshoot; starting positions sit outside the disc (e.g. r ≈ 26 cm) at 90° spacing.
 - Odds/house edge: derive from simulated win/tie stats (Phase 6), not guessed. Configurable multiplier in `server/src/constants.ts`.
 - Tie payout: joint winners each pay the fixed multiplier ÷ number of tied colours (keeps fixed odds, bounded liability). **Confirm.**
 - Score precision: round to 1e-6 cm internally; tie = exact equality at that precision.
@@ -21,11 +22,11 @@ New dir `server/src/sim/` (pure TS, no I/O):
 
 - `d20.ts`: icosahedron vertices/faces, standard numbering (opposites sum to 21), face normals, inertia tensor, `topFace(orientation)`.
 - `config.ts`: versioned `PHYSICS_V1` (gravity, friction, restitution, mass, dt = 1/240 s, settle thresholds/duration, max sim time, throw ranges).
-- `world.ts`: fixed-step semi-implicit Euler, quaternion rotation, floor + circular wall contact, convex-hull SAT/GJK dice-dice contact with sequential impulses in a fixed (index-ordered) iteration. Settle detection, elimination, max-duration cutoff.
+- `world.ts`: fixed-step semi-implicit Euler, quaternion rotation, floor contact (flat disc, no wall; elimination when centre r > 20 cm), convex-hull SAT/GJK dice-dice contact with sequential impulses in a fixed (index-ordered) iteration. Settle detection, elimination, max-duration cutoff.
 - `throws.ts`: draw order + per-dice parameters (power, angle, spin, orientation) from the existing `byteStream` in `server/src/rng.ts` (`shuffle`, `rollInt`); fixed start positions at 90° spacing.
 - `simulate.ts`: `simulate(serverSeed, clientSeed, nonce, config) → { order, throws, keyframes, final[] }`.
 - Determinism: same-process fixed-step float64, no `Math.random`, no iteration over unordered collections, results quantised (e.g. 1e-6) before scoring. Verifier = the same code (spec allows this).
-- Tests (`node --test`, colocated): face map/opposites, resting face detection, dice cannot tunnel through wall/each other, same seed ⇒ identical output, different nonce ⇒ different, always terminates, elimination.
+- Tests (`node --test`, colocated): face map/opposites, resting face detection, dice cannot tunnel through the floor or each other, a die rolling past r = 20 cm is eliminated and stays eliminated, same seed ⇒ identical output, different nonce ⇒ different, always terminates, elimination.
 
 **Gate:** do not proceed until determinism and stability pass over thousands of rounds.
 
@@ -55,7 +56,7 @@ New dir `server/src/sim/` (pure TS, no I/O):
 ## Phase 5 — Three.js presentation — Day 4–5
 
 - Add `three` dependency. New `src/components/dice-scene/` (Three canvas in a React component) replaces `PlaceholderScene`; register in the `scenes` map in `src/App.tsx`. Keep the Pixi shell/loading screen as-is.
-- Arena: dark polished disc, gold ring, centre mark, fixed isometric camera, shadows.
+- Arena: dark polished 20 cm-radius disc with no walls (dice visibly roll off and drop), gold edge ring flush with the surface, centre mark, fixed isometric camera, shadows.
 - D20 meshes: `IcosahedronGeometry` with per-face number textures, 4 colour materials, face↔server-normal mapping verified by a test that the displayed top face equals the server's.
 - Playback: `useFrame` interpolates server keyframes (slerp quaternions); driven by server timestamps for sync. Throw-order announcement, then result: face/distance/score labels, winner highlight, eliminated marker.
 - HUD in DOM: round number, countdown, 4 colour buttons, stake input, potential payout, results (extend `src/components/bottom-bar/`). Replace `result-modal` and the `PRESENT_MS` timer in `App.tsx` with the WS-driven sequence ending in `land()`.
