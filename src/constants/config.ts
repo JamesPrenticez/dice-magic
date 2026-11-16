@@ -9,17 +9,41 @@ export const GAME_ID = "dice-magic";
 export const GAME_TITLE = "Dice Magic";
 
 /**
- * Which backend the client talks to (README "Game modes"). Set VITE_GAME_MODE at build time:
- *  - `single` (default): Stake's RGS wallet API; each bet is its own pre-simulated round.
+ * Which backend the client talks to (README "Game modes"):
+ *  - `single`: Stake's RGS wallet API; each bet is its own pre-simulated round.
  *  - `multi`: our own multiplayer RGS; every player bets on one shared timed round.
- * Anything else fails the boot rather than silently picking a mode.
+ * VITE_GAME_MODE sets the default and anything else fails the boot. Only when VITE_MODE_TOGGLE=true (staging) may the
+ * player override it — with `?mode=` in the URL or the in-game switch, remembered in localStorage. Without the flag the
+ * build is fixed to VITE_GAME_MODE (the Stake build): the URL and storage are never read.
  */
 export type GameMode = "single" | "multi";
-const RAW_MODE = import.meta.env.VITE_GAME_MODE ?? "single";
-if (RAW_MODE !== "single" && RAW_MODE !== "multi") {
-	throw new Error(`VITE_GAME_MODE must be "single" or "multi", got "${RAW_MODE}"`);
+const DEFAULT_MODE = import.meta.env.VITE_GAME_MODE ?? "single";
+if (DEFAULT_MODE !== "single" && DEFAULT_MODE !== "multi") {
+	throw new Error(`VITE_GAME_MODE must be "single" or "multi", got "${DEFAULT_MODE}"`);
 }
-export const GAME_MODE: GameMode = RAW_MODE;
+
+/** Whether the player may switch modes. Off in the Stake build. */
+export const MODE_TOGGLE = import.meta.env.VITE_MODE_TOGGLE === "true";
+
+/** Where the switch remembers the player's choice. */
+export const MODE_KEY = `${GAME_ID}.mode`;
+
+const asMode = (raw: unknown): GameMode | null => (raw === "single" || raw === "multi" ? raw : null);
+
+function readStoredMode(): GameMode | null {
+	try {
+		return asMode(localStorage.getItem(MODE_KEY));
+	} catch {
+		return null;
+	}
+}
+
+function resolveMode(): GameMode {
+	if (!MODE_TOGGLE) return DEFAULT_MODE;
+	return asMode(new URLSearchParams(window.location.search).get("mode")) ?? readStoredMode() ?? DEFAULT_MODE;
+}
+
+export const GAME_MODE: GameMode = resolveMode();
 
 /** Base URL of our game server (the mock Stake RGS in single mode, the multiplayer RGS in multi). VITE_API_BASE_URL. */
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:4201";

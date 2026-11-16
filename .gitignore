@@ -12,7 +12,9 @@ lerna-debug.log*
 node_modules
 dist
 dist-multi
+dist-staging
 playwright-report-multi
+playwright-report-staging
 dist-ssr
 *.local
 

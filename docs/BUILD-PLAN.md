@@ -178,9 +178,16 @@ flag on each side (README "Game modes"). Multiplayer was last implemented in the
 - **Docs and tests.** `server/openapi.yaml` documents both modes (tags `wallet`, `game`, `seed`, plus `/ws`); 94 server
   tests; client tests for the adapter, the mapper, the push handling and the spectator HUD; `e2e/multi/` (a bettor and
   a spectator on the same round, `pnpm e2e:multi`).
-- **Left.** A real RTP for multiplayer (see Risks); run `e2e:multi` on Firefox, Safari and the mobile projects; the
-  mode is baked into the client build, so one deployment cannot serve both (a runtime switch is small if wanted);
-  `docs/ARCHITECTURE.md` still describes single player only.
+- **Phase I — mode switch for staging (done).** One client build and one server serve both games for stakeholder
+  testing. `VITE_MODE_TOGGLE=true` shows a Single player / Multiplayer switch (`components/mode-switch`); choosing a mode
+  saves it in `localStorage` and reloads into it, and `?mode=` links straight into one. The gate is the env flag: without
+  it the build is fixed to `VITE_GAME_MODE`, renders no switch and never reads the URL or storage, which is the Stake
+  build. `SERVER_MODE=both` hosts both games on one server; the two adapters share one stored session key, so the wallet
+  is the same across the switch. `.env.staging` with `pnpm dev:staging`, `build:staging` and `e2e:staging` run it.
+  Later, single player moves to Stake's RGS while multiplayer stays ours: the client then needs a base URL per mode, and
+  the switch stays out of any Stake-launched build (Stake's rules on that are unchecked).
+- **Left.** Run `e2e:multi` and `e2e:staging` on Firefox, Safari and the mobile projects; multiplayer RTP is accepted
+  as it is (see Risks); `docs/ARCHITECTURE.md` still describes single player only.
 
 ## Superseded
 
@@ -208,6 +215,7 @@ pnpm test:server                     # physics determinism, book picking, settle
 pnpm build
 pnpm e2e:test --project=desktop-chrome
 pnpm e2e:multi --project=desktop-chrome   # multiplayer: needs `pnpm math:books` for odds.json
+pnpm e2e:staging --project=desktop-chrome # the mode switch: one client and one server for both games
 ```
 
 Plus: regenerate the books (Phase B) and confirm the SDK's validation and per-mode RTP.
@@ -224,4 +232,4 @@ Plus: regenerate the books (Phase B) and confirm the SDK's validation and per-mo
 - Multiplayer RTP is not 95%. The single-player books reach it by reweighting each colour's lookup table, which a shared
   round cannot do. Paying the SDK's multiples on raw physics gives, per colour over the 5,000 generated rounds: red
   92.0%, green 96.8%, blue 94.9%, purple 96.3% (mean ~95.0%), so the dice favour some colours. Fixing it means
-  balancing the throw (start positions or order), per-colour multiples, or accepting it; undecided.
+  balancing the throw (start positions or order), per-colour multiples, or accepting it. Accepted for now (owner).

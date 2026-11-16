@@ -41,3 +41,11 @@ test("a bet plays out on its own: the order is announced, the dice roll, results
 	// The round has been settled: the colour is still picked, so the next bet can go straight in.
 	await expect(page.getByRole("button", { name: "Bet", exact: true })).toBeEnabled();
 });
+
+// The Stake build: VITE_MODE_TOGGLE is unset, so there is no switch and a ?mode= link cannot change the game.
+test("the mode switch is absent without VITE_MODE_TOGGLE, and ?mode= is ignored", async ({ page }) => {
+	await page.goto("/?mode=multi");
+	await expect(page.getByRole("button", { name: "Bet", exact: true })).toBeVisible();
+	await expect(page.getByRole("group", { name: "Game mode" })).toHaveCount(0);
+	await expect(page.getByText("Pick a colour and place your bet")).toBeVisible(); // single player, not a countdown
+});

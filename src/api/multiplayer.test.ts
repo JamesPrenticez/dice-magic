@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GAME_ID } from "@constants/config";
 
-const TOKEN_KEY = `${GAME_ID}.sessionToken`;
+const TOKEN_KEY = `${GAME_ID}.sessionID`;
 const BASE = "http://127.0.0.1:4201";
 
 // The module keeps the token in a variable, so each test loads a fresh copy.

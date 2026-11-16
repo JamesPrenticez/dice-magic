@@ -1,5 +1,5 @@
 // The single wire boundary (docs/ARCHITECTURE.md §7). Stores and components import only from here; the backend behind
-// it is chosen once by VITE_GAME_MODE (README "Game modes"). Every adapter exposes the same typed helpers and only
+// it is chosen once at load by GAME_MODE (README "Game modes"). Every adapter exposes the same typed helpers and only
 // ever returns decimal-string money and the domain types. `connectRounds` is multi-only: the shared round is pushed.
 
 import { GAME_MODE } from "@constants/config";

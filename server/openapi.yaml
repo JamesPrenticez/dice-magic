@@ -3,13 +3,14 @@ info:
   title: Dice Magic - Game Server
   version: 0.0.0
   description: >
-    Development game server, one of two games chosen by SERVER_MODE (README "Game modes"). `single` (default) is a
+    Development game server, hosting one or both games, chosen by SERVER_MODE (`single`, `multi` or `both`; README "Game modes"). `single` (default) is a
     stand-in for Stake's RGS (remote gaming server), speaking its wallet API so the client is written against the real
     thing: a bet picks one pre-simulated four-dice round ("book") from the Math SDK output in server/data, weighted per
     colour, and pays the book's payoutMultiplier; tagged `wallet`. `multi` is our own multiplayer RGS: one timed round
     that every player bets on, pushed over a websocket (`/ws`), paid at the odds the SDK publishes in
     server/data/odds.json; tagged `game` and `seed`. The odds live in math/games/dice_magic, not in this server. Which
-    paths exist depends on the mode; session, operator and debug paths exist in both. In `single`, money is an integer
+    paths exist depends on the mode (`both` has them all, on one session and one wallet); session, operator and debug
+    paths exist in every mode. In `single`, money is an integer
     with six decimals (1000000 = 1.00), the bet mode is the colour, errors from /wallet/* and /bet/* are
     { error: "ERR_*", message } and the sessionID is the sessionToken returned by POST /api/session in dev (Stake passes
     it in the launch URL in production). In `multi`, money is a decimal string, errors are { error: { code, message } }

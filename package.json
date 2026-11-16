@@ -6,6 +6,7 @@
 	"scripts": {
 		"dev": "concurrently -n client,server -c blue,green \"pnpm:dev:client\" \"pnpm:dev:server\"",
 		"dev:multi": "concurrently -n client,server -c blue,green \"vite --mode multi\" \"nodemon -w server/src -e ts --exec \\\"node --disable-warning=ExperimentalWarning --env-file-if-exists=.env --env-file=.env.multi\\\" server/src/index.ts\"",
+		"dev:staging": "concurrently -n client,server -c blue,green \"vite --mode staging\" \"nodemon -w server/src -e ts --exec \\\"node --disable-warning=ExperimentalWarning --env-file-if-exists=.env --env-file=.env.staging\\\" server/src/index.ts\"",
 		"dev:client": "vite",
 		"dev:server": "nodemon -w server/src -e ts --exec \"node --disable-warning=ExperimentalWarning --env-file-if-exists=.env\" server/src/index.ts",
 		"math:rounds": "node --disable-warning=ExperimentalWarning server/scripts/generate-rounds.ts",
@@ -14,12 +15,14 @@
 		"test:server": "node --disable-warning=ExperimentalWarning --test \"server/src/**/*.test.ts\"",
 		"build": "tsc -b && vite build",
 		"build:multi": "tsc -b && vite build --mode multi --outDir dist-multi",
+		"build:staging": "tsc -b && vite build --mode staging --outDir dist-staging",
 		"lint": "eslint .",
 		"preview": "vite preview",
 		"format": "prettier --write .",
 		"test": "vitest",
 		"e2e:test": "playwright test",
 		"e2e:multi": "playwright test -c playwright.multi.config.ts",
+		"e2e:staging": "playwright test -c playwright.staging.config.ts",
 		"storybook": "storybook dev -p 6006",
 		"build-storybook": "storybook build",
 		"prepare": "husky"

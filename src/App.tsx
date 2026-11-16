@@ -7,12 +7,13 @@ import { BottomBar } from "@components/bottom-bar";
 import { DebugDock } from "@components/debug-dock";
 import { DiceScene } from "@components/dice-scene";
 import { LoadingScreen } from "@components/loading-screen";
+import { ModeSwitch } from "@components/mode-switch";
 import { RoundHud } from "@components/round-hud";
 import { SceneManager } from "@components/scene-manager/SceneManager";
 import { AudioSync } from "@components/system/AudioSync";
 import { placeBet } from "@components/system/roundController";
 import { StoreSync } from "@components/system/StoreSync";
-import { DEBUG } from "@constants/config";
+import { DEBUG, MODE_TOGGLE } from "@constants/config";
 import { useGameBootstrap } from "@hooks/useGameBootstrap";
 import { useRoundStage } from "@hooks/useRoundStage";
 import { type GamePhase, useGameStore } from "@stores/gameStore";
@@ -70,6 +71,7 @@ export function App() {
 			{phase === "game" && <BottomBar onPlay={onPlay} />}
 
 			{DEBUG && <DebugDock />}
+			{MODE_TOGGLE && <ModeSwitch />}
 		</Root>
 	);
 }

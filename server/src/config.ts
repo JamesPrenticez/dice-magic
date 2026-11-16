@@ -5,15 +5,18 @@ import { fileURLToPath } from "node:url";
 
 const num = (v: string | undefined, fallback: number) => (v ? Number(v) : fallback);
 
-function serverMode(raw: string | undefined): "single" | "multi" {
+function serverMode(raw: string | undefined): "single" | "multi" | "both" {
 	const mode = raw ?? "single";
-	if (mode !== "single" && mode !== "multi") throw new Error(`SERVER_MODE must be "single" or "multi", got "${mode}"`);
+	if (mode !== "single" && mode !== "multi" && mode !== "both") {
+		throw new Error(`SERVER_MODE must be "single", "multi" or "both", got "${mode}"`);
+	}
 	return mode;
 }
 
 export const config = {
 	// Which game this server hosts: `single` = the mock of Stake's RGS (/wallet/*); `multi` = the multiplayer RGS
-	// (a shared timed round pushed over a websocket). Mirrors the client's VITE_GAME_MODE; README "Game modes".
+	// (a shared timed round pushed over a websocket); `both` = the two together on one server and one wallet, for staging
+	// with the client's mode switch. README "Game modes".
 	mode: serverMode(process.env.SERVER_MODE),
 	port: num(process.env.SERVER_PORT ?? process.env.PORT, 4201),
 	// The operator handshake the server performs against its own /operator/launch

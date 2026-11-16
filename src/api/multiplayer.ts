@@ -10,7 +10,8 @@ import { createDebugApi } from "./debug";
 import { ApiError, notifySessionExpired, postInit, requestJson } from "./shared";
 
 // Persisted so a page reload restores the session instead of minting a new one.
-const TOKEN_KEY = `${GAME_ID}.sessionToken`;
+// Same key as the Stake adapter (stake.ts): both modes share one server session, hence one wallet.
+const TOKEN_KEY = `${GAME_ID}.sessionID`;
 
 function readStoredToken(): string | null {
 	try {
