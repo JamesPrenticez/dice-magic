@@ -13,6 +13,15 @@
 	--color-secondary-hover: #388e3c;
 	--color-secondary-accent: #a5d6a7;
 
+	/* The dark playing surface of the dice arena. */
+	--color-arena: #0f141a;
+
+	/* The four dice. */
+	--color-dice-red: #e53935;
+	--color-dice-green: #43a047;
+	--color-dice-blue: #1e88e5;
+	--color-dice-purple: #8e24aa;
+
 	--color-negative: #f82738;
 	--color-negative-hover: #ff3b3b;
 	--color-negative-accent: #ff6f61;

@@ -3,31 +3,62 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import { useAudioStore } from "@stores/audioStore";
 import { useBetStore } from "@stores/betStore";
+import { useRoundStore } from "@stores/roundStore";
+import { makeRound } from "@utils/roundFixtures";
 
 import { BottomBar } from "./bottom-bar";
 
 beforeEach(() => {
-	useBetStore.setState({ chip: 100 });
+	useBetStore.setState({ chip: 100, colour: null });
+	useRoundStore.setState({ round: null, finished: false });
 });
 
-it("calls onPlay when the play button is tapped", () => {
+it("keeps the bet button off until a colour is picked, then calls onPlay when it is tapped", () => {
 	const onPlay = vi.fn();
-	render(<BottomBar playing={false} onPlay={onPlay} />);
+	render(<BottomBar onPlay={onPlay} />);
+	expect(screen.getByRole("button", { name: "Bet" })).toBeDisabled();
 
-	fireEvent.click(screen.getByRole("button", { name: "Play" }));
+	fireEvent.click(screen.getByRole("button", { name: "blue" }));
+	expect(useBetStore.getState().colour).toBe("blue");
+	expect(screen.getByRole("button", { name: "blue" })).toHaveAttribute("aria-pressed", "true");
 
+	fireEvent.click(screen.getByRole("button", { name: "Bet" }));
 	expect(onPlay).toHaveBeenCalledOnce();
 });
 
-it("locks the play button and the stake while a round is playing", () => {
-	render(<BottomBar playing onPlay={() => {}} />);
+it("offers all four colours and lets the pick change before a bet is placed", () => {
+	render(<BottomBar onPlay={() => {}} />);
+	for (const name of ["red", "green", "blue", "purple"]) {
+		expect(screen.getByRole("button", { name })).toBeInTheDocument();
+	}
 
-	expect(screen.getByRole("button", { name: "Play" })).toBeDisabled();
+	fireEvent.click(screen.getByRole("button", { name: "red" }));
+	fireEvent.click(screen.getByRole("button", { name: "purple" }));
+	expect(useBetStore.getState().colour).toBe("purple");
+});
+
+it("locks the bet button, colours and stake while a round is playing", () => {
+	useBetStore.setState({ colour: "red" });
+	useRoundStore.getState().startRound(makeRound());
+	render(<BottomBar onPlay={() => {}} />);
+
+	expect(screen.getByRole("button", { name: "Bet" })).toBeDisabled();
+	expect(screen.getByRole("button", { name: "red" })).toBeDisabled();
 	expect(screen.getByRole("button", { name: "increase bet" })).toBeDisabled();
 });
 
+it("unlocks again once the round has been settled", () => {
+	useBetStore.setState({ colour: "red" });
+	useRoundStore.getState().startRound(makeRound());
+	useRoundStore.getState().finishRound();
+	render(<BottomBar onPlay={() => {}} />);
+
+	expect(screen.getByRole("button", { name: "green" })).toBeEnabled();
+	expect(screen.getByRole("button", { name: "Bet" })).toBeEnabled();
+});
+
 it("shows the stake as the total, and follows it as the stake changes", () => {
-	render(<BottomBar playing={false} onPlay={() => {}} />);
+	render(<BottomBar onPlay={() => {}} />);
 	expect(screen.getByText("Total bet")).toBeInTheDocument();
 	expect(screen.getAllByText("$1.00").length).toBeGreaterThan(0);
 
@@ -36,23 +67,24 @@ it("shows the stake as the total, and follows it as the stake changes", () => {
 });
 
 it("opens the stake quick-select popup and picks a value from it", () => {
-	render(<BottomBar playing={false} onPlay={() => {}} />);
+	render(<BottomBar onPlay={() => {}} />);
 
-	fireEvent.click(screen.getByRole("button", { name: /^bet/i }));
+	fireEvent.click(screen.getByRole("button", { name: /^bet\s/i }));
 	fireEvent.click(screen.getByRole("button", { name: "$5.00" }));
 
 	expect(useBetStore.getState().chip).toBe(500);
 });
 
-it("toggles mute from the audio button, even mid-round", () => {
-	render(<BottomBar playing onPlay={() => {}} />);
+it("toggles mute from the audio button, even while a round is playing", () => {
+	useRoundStore.getState().startRound(makeRound());
+	render(<BottomBar onPlay={() => {}} />);
 
 	fireEvent.click(screen.getByRole("button", { name: "Mute" }));
 	expect(screen.getByRole("button", { name: "Unmute" })).toHaveAttribute("aria-pressed", "true");
 });
 
 it("opens a master volume slider from the audio button and sets the volume", () => {
-	render(<BottomBar playing={false} onPlay={() => {}} />);
+	render(<BottomBar onPlay={() => {}} />);
 	expect(screen.queryByRole("slider", { name: "Master volume" })).not.toBeInTheDocument();
 
 	fireEvent.click(screen.getByRole("button", { name: /mute/i }));

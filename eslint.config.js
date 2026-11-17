@@ -11,6 +11,7 @@ export default defineConfig([
 	globalIgnores([
 		".claude",
 		"dist",
+		"math",
 		"server/dist",
 		"casino/dist",
 		"release",

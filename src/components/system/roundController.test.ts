@@ -2,62 +2,84 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import { useBalanceStore } from "@stores/balanceStore";
 import { useBetStore } from "@stores/betStore";
-import { type RoundSnapshot, useRoundStore } from "@stores/roundStore";
+import { useRoundStore } from "@stores/roundStore";
+import { makeRound } from "@utils/roundFixtures";
 
-import { closeRound, openRound } from "./roundController";
+import { placeBet, settleRound } from "./roundController";
 
-const api = vi.hoisted(() => ({ startRound: vi.fn(), completeRound: vi.fn(), getBalance: vi.fn() }));
+const api = vi.hoisted(() => ({ placeBet: vi.fn(), getBalance: vi.fn(), endRound: vi.fn() }));
 vi.mock("@api", () => api);
-
-const result = (net: string, total: string) => ({
-	roundId: "r1",
-	stake: "1.00",
-	outcome: { multiplier: "2.00" },
-	payout: { total, wagered: "1.00", net },
-	metadata: { balance: "0" }
-});
 
 beforeEach(() => {
 	vi.resetAllMocks();
-	localStorage.clear();
-	useRoundStore.setState({ round: null });
-	useBetStore.setState({ chip: 100 });
+	useRoundStore.setState({ round: null, finished: false });
+	useBetStore.setState({ chip: 100, colour: "green" });
 	useBalanceStore.setState({ balance: null, currency: null });
-	api.getBalance.mockResolvedValue({ balance: "999.00", currency: "USD" });
 });
 
-it("openRound starts the round at the composed stake, mirrors it as open and shows the server's balance", async () => {
-	api.startRound.mockResolvedValue(result("1.00", "2.00"));
+it("places the composed bet, shows the debited balance and starts replaying the dealt round", async () => {
+	const round = makeRound({ colour: "green" });
+	api.placeBet.mockResolvedValue({ balance: "999.00", currency: "USD", round });
 
-	await openRound();
+	await placeBet();
 
-	expect(api.startRound).toHaveBeenCalledWith({ stake: "1.00" });
-	expect(useRoundStore.getState().round?.status).toBe("open");
+	expect(api.placeBet).toHaveBeenCalledWith({ stake: "1.00", colour: "green" });
 	expect(useBalanceStore.getState().balance).toBe("999.00");
+	expect(useRoundStore.getState().round).toMatchObject({ betId: round.betId, colour: "green" });
+	expect(useRoundStore.getState().finished).toBe(false);
 });
 
-it("openRound resumes a round the server already has open instead of starting another", async () => {
-	useRoundStore.setState({ round: { ...result("1.00", "2.00"), status: "open" } as RoundSnapshot });
+it("does nothing until a colour is picked", async () => {
+	useBetStore.setState({ colour: null });
 
-	await openRound();
+	await placeBet();
 
-	expect(api.startRound).not.toHaveBeenCalled();
+	expect(api.placeBet).not.toHaveBeenCalled();
+	expect(useRoundStore.getState().round).toBeNull();
 });
 
-it("closeRound settles the open round and shows the balance with the payout paid in", async () => {
-	useRoundStore.setState({ round: { ...result("1.00", "2.00"), status: "open" } as RoundSnapshot });
-	api.completeRound.mockResolvedValue(result("1.00", "2.00"));
-	api.getBalance.mockResolvedValue({ balance: "1001.00", currency: "USD" });
+it("does not bet again while the last round is still playing", async () => {
+	useRoundStore.getState().startRound(makeRound());
 
-	await closeRound();
+	await placeBet();
 
-	expect(api.completeRound).toHaveBeenCalledWith("r1");
-	expect(useRoundStore.getState().round?.status).toBe("completed");
-	expect(useBalanceStore.getState().balance).toBe("1001.00");
+	expect(api.placeBet).not.toHaveBeenCalled();
 });
 
-it("closeRound does nothing when no round is open", async () => {
-	await closeRound();
+it("leaves the round and balance alone when the server refuses the bet", async () => {
+	api.placeBet.mockRejectedValue(new Error("ERR_IPB"));
 
-	expect(api.completeRound).not.toHaveBeenCalled();
+	await expect(placeBet()).rejects.toThrow("ERR_IPB");
+
+	expect(useRoundStore.getState().round).toBeNull();
+	expect(useBalanceStore.getState().balance).toBeNull();
+});
+
+it("ends a paying round, shows the paid balance and unlocks betting", async () => {
+	useRoundStore.getState().startRound(makeRound({ active: true }));
+	api.endRound.mockResolvedValue({ balance: "1003.80", currency: "USD" });
+
+	await settleRound();
+
+	expect(api.endRound).toHaveBeenCalledOnce();
+	expect(useBalanceStore.getState().balance).toBe("1003.80");
+	expect(useRoundStore.getState().finished).toBe(true);
+});
+
+it("does not call the server for a round that already paid nothing and closed", async () => {
+	useRoundStore.getState().startRound(makeRound({ active: false, payout: "0.00" }));
+
+	await settleRound();
+
+	expect(api.endRound).not.toHaveBeenCalled();
+	expect(useRoundStore.getState().finished).toBe(true);
+});
+
+it("stays locked if ending the round fails, so the player can reload to resume it", async () => {
+	useRoundStore.getState().startRound(makeRound({ active: true }));
+	api.endRound.mockRejectedValue(new Error("network"));
+
+	await expect(settleRound()).rejects.toThrow("network");
+
+	expect(useRoundStore.getState().finished).toBe(false);
 });

@@ -24,6 +24,8 @@ export type Handler = (ctx: Ctx) => Promise<unknown> | unknown;
 export class HttpError extends Error {
 	status: number;
 	code: string;
+	/** Replaces the default `{ error: { code, message } }` body — the RGS routes answer in Stake's own shape. */
+	body?: unknown;
 	constructor(status: number, code: string, message: string) {
 		super(message);
 		this.status = status;
@@ -132,7 +134,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
 			err instanceof HttpError
 				? err
 				: new HttpError(500, "server_error", err instanceof Error ? err.message : "Unknown error");
-		send(res, e.status, { error: { code: e.code, message: e.message } });
+		send(res, e.status, e.body ?? { error: { code: e.code, message: e.message } });
 		if (config.logRequests) console.log(`${method} ${path} ${e.status} ${Date.now() - start}ms — ${e.code}`);
 	}
 }

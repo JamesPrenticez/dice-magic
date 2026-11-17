@@ -1,7 +1,7 @@
-// Provably-fair RNG (ARCHITECTURE.md §36). A round outcome derives
-// deterministically from (serverSeed, clientSeed, nonce): same triple in,
-// same outcome out, every time — that is the proof. POST /api/game/verify
-// recomputes it. The client never runs this; it has no hidden RNG (§17).
+// Deterministic byte stream (ARCHITECTURE.md §36). The physics throws are drawn from
+// (serverSeed, clientSeed, nonce): same triple in, same round out, every time, which is
+// what lets the Math SDK books be regenerated identically. The client never runs this;
+// it has no hidden RNG (§17).
 
 import { createHash, createHmac, randomBytes } from "node:crypto";
 

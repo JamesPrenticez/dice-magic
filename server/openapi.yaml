@@ -1,19 +1,32 @@
 openapi: 3.0.3
 info:
-  title: Dice Magic — Mock Game Server
+  title: Dice Magic - Game Server
   version: 0.0.0
   description: >
-    Development game server. Server-authoritative for sessions, balances, RNG,
-    outcomes and payouts. Only the endpoints the template implements
-    are listed here.
+    Development game server, hosting one or both games, chosen by SERVER_MODE (`single`, `multi` or `both`; README "Game modes"). `single` (default) is a
+    stand-in for Stake's RGS (remote gaming server), speaking its wallet API so the client is written against the real
+    thing: a bet picks one pre-simulated four-dice round ("book") from the Math SDK output in server/data, weighted per
+    colour, and pays the book's payoutMultiplier; tagged `wallet`. `multi` is our own multiplayer RGS: one timed round
+    that every player bets on, pushed over a websocket (`/ws`), paid at the odds the SDK publishes in
+    server/data/odds.json; tagged `game` and `seed`. The odds live in math/games/dice_magic, not in this server. Which
+    paths exist depends on the mode (`both` has them all, on one session and one wallet); session, operator and debug
+    paths exist in every mode. In `single`, money is an integer
+    with six decimals (1000000 = 1.00), the bet mode is the colour, errors from /wallet/* and /bet/* are
+    { error: "ERR_*", message } and the sessionID is the sessionToken returned by POST /api/session in dev (Stake passes
+    it in the launch URL in production). In `multi`, money is a decimal string, errors are { error: { code, message } }
+    and the sessionToken is sent as a bearer token.
 servers:
   - url: http://127.0.0.1:4201
 
 tags:
   - name: health
   - name: session
+  - name: wallet
+    description: Single player (SERVER_MODE=single) - Stake's RGS wallet API.
   - name: game
+    description: Multiplayer (SERVER_MODE=multi) - the shared timed round.
   - name: seed
+    description: Multiplayer (SERVER_MODE=multi) - provably-fair seeds.
   - name: operator
   - name: debug
 
@@ -84,6 +97,154 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
 
+  /wallet/authenticate:
+    post:
+      tags: [wallet]
+      summary: Validate the session; returns the balance, the bet limits and any unpaid round to resume
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionID]
+              properties:
+                sessionID: { type: string }
+      responses:
+        "200":
+          description: The session's state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [balance, config, round]
+                properties:
+                  balance: { $ref: "#/components/schemas/RgsBalance" }
+                  config:
+                    type: object
+                    properties:
+                      minBet: { type: integer, example: 100000 }
+                      maxBet: { type: integer, example: 500000000 }
+                      stepBet: { type: integer, example: 10000 }
+                      defaultBetLevel: { type: integer, example: 1000000 }
+                      betLevels: { type: array, items: { type: integer } }
+                  round:
+                    nullable: true
+                    allOf:
+                      - $ref: "#/components/schemas/RgsRound"
+        "400":
+          $ref: "#/components/responses/RgsError" # ERR_IS
+  /wallet/balance:
+    post:
+      tags: [wallet]
+      summary: The player's balance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionID]
+              properties:
+                sessionID: { type: string }
+      responses:
+        "200":
+          description: The balance
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [balance]
+                properties:
+                  balance: { $ref: "#/components/schemas/RgsBalance" }
+        "400":
+          $ref: "#/components/responses/RgsError" # ERR_IS
+  /wallet/play:
+    post:
+      tags: [wallet]
+      summary: Place a bet - debits the stake and deals a round
+      description: >
+        Picks a book by weight from the colour's mode (or, with a forced debug winner, from books that colour
+        wins alone). A round that pays stays active until /wallet/end-round; a losing round closes itself.
+        One unfinished round per player.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionID]
+              properties:
+                sessionID: { type: string }
+                amount:
+                  { type: integer, example: 1000000, description: "Micro-units; a multiple of stepBet within min/max." }
+                mode: { $ref: "#/components/schemas/Colour" }
+      responses:
+        "200":
+          description: The debited balance and the dealt round
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [balance, round]
+                properties:
+                  balance: { $ref: "#/components/schemas/RgsBalance" }
+                  round: { $ref: "#/components/schemas/RgsRound" }
+        "400":
+          $ref: "#/components/responses/RgsError" # ERR_VAL, ERR_GLE, ERR_IPB, ERR_IS
+        "500":
+          $ref: "#/components/responses/RgsError" # ERR_GEN: the math files are missing
+  /wallet/end-round:
+    post:
+      tags: [wallet]
+      summary: End the active round, paying it
+      description: Pays amount x payoutMultiplier once; a second call has no round to end (ERR_VAL).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionID]
+              properties:
+                sessionID: { type: string }
+      responses:
+        "200":
+          description: The balance after the payout
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [balance]
+                properties:
+                  balance: { $ref: "#/components/schemas/RgsBalance" }
+        "400":
+          $ref: "#/components/responses/RgsError" # ERR_VAL, ERR_IS
+  /bet/event:
+    post:
+      tags: [wallet]
+      summary: Save in-round progress on the active round
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionID]
+              properties:
+                sessionID: { type: string }
+                event: { type: string }
+      responses:
+        "200":
+          description: Echo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  event: { type: string }
+        "400":
+          $ref: "#/components/responses/RgsError"
   /api/game/balance:
     get:
       tags: [game]
@@ -107,7 +268,10 @@ paths:
   /api/game/current:
     post:
       tags: [game]
-      summary: Balance plus any in-progress round to resume
+      summary: Balance, the current shared round, and the caller's bet on it
+      description: >
+        The HTTP twin of the snapshot a websocket connection receives on connect.
+        During betting the round carries no outcome information at all.
       security:
         - bearerAuth: []
       responses:
@@ -117,35 +281,29 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [balance, currency, active]
+                required: [balance, currency, round, bet]
                 properties:
                   balance: { type: string, example: "1000.00" }
                   currency: { type: string, example: USD }
-                  active:
-                    type: boolean
-                    description: True when a round is open and resumable.
-                  roundId: { type: string }
-                  stake:
-                    type: string
-                    description: >
-                      The open round's stake — present only when active. The
-                      outcome and payout are deliberately withheld
-                      here; call GET /api/game/round/{id} for the full result
-                      to resume presentation from.
-                    example: "1.00"
+                  round: { $ref: "#/components/schemas/RoundSnapshot" }
+                  bet:
+                    nullable: true
+                    allOf:
+                      - $ref: "#/components/schemas/Bet"
         "401":
           $ref: "#/components/responses/Error"
 
   /api/game/play:
     post:
       tags: [game]
-      summary: The single game-action envelope — start a round or complete one
+      summary: Place, or replace, the caller's bet on the current round
       description: >
-        message must contain exactly one of start|complete. start opens a
-        round at a stake: the server rolls the round's outcome now, and the
-        stake is debited immediately. The
-        round pays stake × the outcome's multiplier. complete settles an open
-        round (the payout is credited now).
+        message must contain exactly one start. Every round is shared: all players bet on the same four dice.
+        start places the caller's one bet on a colour; the stake is debited now. Sending start again before betting
+        closes replaces the bet (the old stake is returned and the new one taken in a single step), and repeating
+        an identical request changes nothing. The server settles the round itself — there is no complete.
+        A winning colour pays stake × the odds the Math SDK publishes (server/data/odds.json: one multiple per
+        number of tied winners, never sent to the client); if every die is eliminated all stakes are refunded.
       security:
         - bearerAuth: []
       requestBody:
@@ -157,53 +315,54 @@ paths:
               required: [message]
               properties:
                 message:
-                  oneOf:
-                    - type: object
-                      required: [start]
+                  type: object
+                  required: [start]
+                  properties:
+                    start:
+                      type: object
+                      required: [stake, colour]
                       properties:
-                        start:
-                          type: object
-                          required: [stake]
-                          properties:
-                            stake:
-                              type: string
-                              description: Decimal string within the server's stake limits.
-                              example: "1.00"
-                    - type: object
-                      required: [complete]
-                      properties:
-                        complete:
-                          type: object
-                          required: [roundId]
-                          properties:
-                            roundId: { type: string }
+                        stake:
+                          type: string
+                          description: Decimal string within the server's stake limits.
+                          example: "1.00"
+                        colour: { $ref: "#/components/schemas/Colour" }
       responses:
         "200":
-          description: Round result
+          description: The caller's bet
           content:
             application/json:
               schema:
                 type: object
                 required: [message, roundId]
                 properties:
-                  message: { $ref: "#/components/schemas/RoundResult" }
+                  message:
+                    type: object
+                    required: [roundId, bet, metadata]
+                    properties:
+                      roundId: { type: string }
+                      bet: { $ref: "#/components/schemas/Bet" }
+                      metadata:
+                        type: object
+                        description: balance is always "0" here — NOT authoritative. Read it from GET /api/game/balance.
+                        required: [balance]
+                        properties:
+                          balance: { type: string, example: "0" }
                   roundId: { type: string }
         "400":
-          $ref: "#/components/responses/Error" # invalid_message | invalid_bet | insufficient_balance
+          $ref: "#/components/responses/Error" # invalid_message | invalid_bet | invalid_colour | insufficient_balance
         "401":
           $ref: "#/components/responses/Error"
-        "404":
-          $ref: "#/components/responses/Error" # round_not_found
         "409":
-          $ref: "#/components/responses/Error" # round_already_started | round_already_completed
+          $ref: "#/components/responses/Error" # betting_closed
 
   /api/game/round/{id}:
     get:
       tags: [game]
-      summary: Full detail for one round
+      summary: One round by id — the current round or a recently settled one
       description: >
-        Always full detail, regardless of status — unlike
-        POST /api/game/current, an open round is not redacted here.
+        A settled round has its serverSeed revealed, so it can be checked with POST /api/game/verify. The
+        playback keyframes are not kept for settled rounds.
       security:
         - bearerAuth: []
       parameters:
@@ -213,23 +372,14 @@ paths:
           schema: { type: string }
       responses:
         "200":
-          description: Round detail
+          description: Round
           content:
             application/json:
-              schema:
-                type: object
-                required: [roundId, status, stake, outcome, payout, seed]
-                properties:
-                  roundId: { type: string }
-                  status: { type: string, enum: [open, completed] }
-                  stake: { type: string, example: "1.00" }
-                  outcome: { $ref: "#/components/schemas/Outcome" }
-                  payout: { $ref: "#/components/schemas/PayoutResult" }
-                  seed: { $ref: "#/components/schemas/RoundSeed" }
+              schema: { $ref: "#/components/schemas/RoundSnapshot" }
         "401":
           $ref: "#/components/responses/Error"
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: "#/components/responses/Error" # round_not_found
 
   /api/game/verify:
     post:
@@ -264,12 +414,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [serverSeedHash, clientSeed, nonce, outcome, diceOutcome]
+                required: [serverSeedHash, clientSeed, nonce, diceOutcome]
                 properties:
                   serverSeedHash: { type: string, description: SHA-256 of the supplied serverSeed. }
                   clientSeed: { type: string }
                   nonce: { type: integer }
-                  outcome: { $ref: "#/components/schemas/Outcome" }
                   diceOutcome: { $ref: "#/components/schemas/DiceOutcome" }
         "400":
           $ref: "#/components/responses/Error" # invalid_verify_request
@@ -279,20 +428,20 @@ paths:
   /api/game/history:
     get:
       tags: [game]
-      summary: Recent completed rounds, newest first
-      description: Full list, no pagination.
+      summary: The caller's recent settled bets, newest first
+      description: Last 50, no pagination.
       security:
         - bearerAuth: []
       responses:
         "200":
-          description: Round history
+          description: Bet history
           content:
             application/json:
               schema:
                 type: object
-                required: [rounds]
+                required: [bets]
                 properties:
-                  rounds:
+                  bets:
                     type: array
                     items: { $ref: "#/components/schemas/HistoryEntry" }
         "401":
@@ -344,7 +493,8 @@ paths:
         Moves the current server seed into the revealed list, switches to the
         pre-committed next one, and resets the nonce to 0. An optional new
         client seed can be supplied; otherwise a fresh random one is generated.
-        Rejected while a round is open.
+        Vestigial for Dice Magic: shared rounds commit a fresh server seed each
+        (see RoundSnapshot), so a player's own seed pair decides no outcome.
       security:
         - bearerAuth: []
       requestBody:
@@ -365,8 +515,6 @@ paths:
           $ref: "#/components/responses/Error" # invalid_seed_request
         "401":
           $ref: "#/components/responses/Error"
-        "409":
-          $ref: "#/components/responses/Error" # round_in_progress
 
   /api/seed/reveal:
     post:
@@ -396,6 +544,25 @@ paths:
         "404":
           $ref: "#/components/responses/Error" # nothing_to_reveal
 
+  /ws:
+    get:
+      tags: [game]
+      summary: The shared round, pushed (WebSocket upgrade)
+      description: >
+        Multiplayer only. Open with `ws://host/ws?token=<sessionToken>` (browsers cannot set headers on a WebSocket;
+        an unknown token is refused at the upgrade with 401). Push-only: the server sends the full current
+        RoundSnapshot straight away on every (re)connect, so a drop is recovered by reconnecting, then again at
+        every phase change. Each message is `{ type: "state" | "settled", round: RoundSnapshot, bet: Bet | null }`,
+        where `bet` is the receiving player's own. The "settled" push omits `round.playback` (the keyframes are sent
+        once, with "playing"). Bets are placed over HTTP (POST /api/game/play); the socket never decides anything.
+      security:
+        - bearerAuth: []
+      responses:
+        "101":
+          description: Switching protocols
+        "401":
+          $ref: "#/components/responses/Error"
+
   /api/debug/state:
     get:
       tags: [debug]
@@ -414,19 +581,17 @@ paths:
   /api/debug/force-outcome:
     post:
       tags: [debug]
-      summary: Pin the next rounds to one multiplier (dev only)
+      summary: Force the winning colour (dev only)
       description: >
-        Pins every round to one multiplier from the game's outcome table.
-        The roll is skipped, so the round will not match POST /api/game/verify.
-        An empty body clears the
-        override.
+        /wallet/play only picks books the chosen colour wins alone (server-wide, so it applies to every player). The
+        result is still a genuine physics round. An empty body clears the override.
       requestBody:
         content:
           application/json:
             schema:
               type: object
               properties:
-                multiplier: { type: string, description: A multiplier from the outcome table., example: "10.00" }
+                winner: { $ref: "#/components/schemas/Colour" }
       responses:
         "200":
           description: Updated debug state
@@ -435,6 +600,40 @@ paths:
               schema: { $ref: "#/components/schemas/DebugState" }
         "400":
           $ref: "#/components/responses/Error" # invalid_debug_request
+
+  /api/debug/add-funds:
+    post:
+      tags: [debug]
+      summary: Add funds to the caller's wallet (dev only)
+      description: >
+        Credits the calling session (bearer token) — unlike the other debug routes, which are unauthenticated and
+        act on every session. Amount is a decimal string above 0, up to 1000000.00.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { type: string, example: "100.00" }
+      responses:
+        "200":
+          description: The new balance
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [balance, currency]
+                properties:
+                  balance: { type: string, example: "1100.00" }
+                  currency: { type: string, example: USD }
+        "400":
+          $ref: "#/components/responses/Error" # invalid_debug_request
+        "401":
+          $ref: "#/components/responses/Error"
 
   /api/debug/simulate:
     post:
@@ -554,6 +753,31 @@ components:
     Colour:
       type: string
       enum: [red, green, blue, purple]
+    RgsBalance:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: integer, description: "Micro-units, 1000000 = 1.00.", example: 1000000000 }
+        currency: { type: string, example: USD }
+    RgsRound:
+      type: object
+      required: [betID, mode, amount, payoutMultiplier, payout, active, state]
+      properties:
+        betID: { type: string, format: uuid }
+        mode: { $ref: "#/components/schemas/Colour" }
+        amount: { type: integer, description: Micro-units staked. }
+        payoutMultiplier: { type: number, description: "Decimal, 3.8 = 3.8x the stake.", example: 3.8 }
+        payout: { type: integer, description: Micro-units this round pays. }
+        active: { type: boolean, description: True until /wallet/end-round has paid it. }
+        event: { type: string }
+        state:
+          type: array
+          description: >
+            The book's events. A diceRound event holds id, version, order (throwing order), dice (per colour: face,
+            distance, eliminated, score, position, orientation), winners, keyframeHz, keyframes
+            (frame x colour x [x, y, z, qw, qx, qy, qz]), thrownAt and duration; finalWin holds the integer
+            multiplier (100 = 1.0x).
+          items: { type: object }
     DiceThrow:
       type: object
       description: One die's predetermined throw. Units are cm and cm/s; z is up and the arena is centred on the origin.
@@ -607,69 +831,79 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Colour" }
           description: Surviving colours sharing the highest score; empty if every die was eliminated.
-    Outcome:
+    Bet:
       type: object
-      description: >
-        What the round paid, decided by the server when the round opens. Add the
-        game's own fields here (symbols, positions, …) alongside multiplier.
-      required: [multiplier]
+      description: The caller's own bet. Decimal strings throughout.
+      required: [id, roundId, colour, stake, status, potentialPayout]
       properties:
-        multiplier:
-          type: string
-          description: Decimal string, two places, as a multiple of the stake. May be "0.00" or below "1.00".
-          example: "2.00"
-    PayoutResult:
-      type: object
-      required: [total, wagered, net]
-      properties:
-        total:
-          type: string
-          description: stake × the outcome's multiplier — what complete credits to balance.
-          example: "63.50"
-        wagered:
-          type: string
-          description: The stake — what start already debited.
-          example: "10.00"
-        net:
-          type: string
-          description: total − wagered; negative (leading "-") when the round pays less than the stake.
-          example: "53.50"
-    RoundResult:
-      type: object
-      required: [roundId, stake, outcome, payout, metadata]
-      properties:
+        id: { type: string }
         roundId: { type: string }
+        colour: { $ref: "#/components/schemas/Colour" }
         stake: { type: string, example: "10.00" }
-        outcome: { $ref: "#/components/schemas/Outcome" }
-        payout: { $ref: "#/components/schemas/PayoutResult" }
-        metadata:
-          type: object
-          description: >
-            balance is always "0" here — NOT authoritative. Read balance
-            from GET /api/game/balance, or track it locally.
-          required: [balance]
-          properties:
-            balance: { type: string, example: "0" }
+        status: { type: string, enum: [open, won, lost, refunded] }
+        potentialPayout:
+          type: string
+          description: What the bet pays if its colour wins alone. The only place the client learns the odds.
+          example: "38.00"
+        payout:
+          type: string
+          description: Present once the round has settled — "0.00" for a loss, the stake for a refund.
+          example: "38.00"
     HistoryEntry:
-      type: object
-      required: [roundId, stake, outcome, payout, seed, completedAt]
-      properties:
-        roundId: { type: string }
-        stake: { type: string, example: "10.00" }
-        outcome: { $ref: "#/components/schemas/Outcome" }
-        payout: { $ref: "#/components/schemas/PayoutResult" }
-        seed: { $ref: "#/components/schemas/RoundSeed" }
-        completedAt: { type: string, format: date-time }
-    RoundSeed:
+      allOf:
+        - $ref: "#/components/schemas/Bet"
+        - type: object
+          required: [number, winners, completedAt]
+          properties:
+            number: { type: integer, description: The round number. }
+            winners:
+              type: array
+              items: { $ref: "#/components/schemas/Colour" }
+            completedAt: { type: string, format: date-time }
+    RoundSnapshot:
       type: object
       description: >
-        Provably-fair context for a round (§36). The raw server seed is
-        withheld until it is rotated away and revealed.
-      required: [serverSeedHash, clientSeed, nonce]
+        Public state of one shared round. Keys appear only once they may be known: nothing about the outcome
+        exists during betting. The same object arrives over the websocket (GET /ws?token=…) as message.round.
+      required: [roundId, number, phase, serverTime, deadline, serverSeedHash, clientSeed, nonce]
       properties:
-        serverSeedHash: { type: string, description: SHA-256 of the server seed — the commitment. }
+        roundId: { type: string }
+        number: { type: integer, description: Round number — also the nonce the round was rolled with. }
+        phase: { type: string, enum: [betting, playing, results] }
+        serverTime:
+          { type: integer, description: Server clock (ms) when the snapshot was taken, for clock-skew correction. }
+        deadline: { type: integer, description: When the current phase ends (ms, server clock). }
+        serverSeedHash: { type: string, description: SHA-256 commitment published before betting opens. }
         clientSeed: { type: string }
         nonce: { type: integer }
+        order:
+          type: array
+          items: { $ref: "#/components/schemas/Colour" }
+          description: Throwing order. From the moment betting closes.
+        outcome: { $ref: "#/components/schemas/DiceOutcome" }
+        playback:
+          type: object
+          description: Keyframes to render. Omitted from the websocket's settled message and from stored rounds.
+          required: [keyframeHz, keyframes, thrownAt, duration]
+          properties:
+            keyframeHz: { type: number, example: 30 }
+            keyframes:
+              type: array
+              description: "keyframes[frame][colourIndex] = [x, y, z, qw, qx, qy, qz], colour index in red, green, blue, purple order."
+              items:
+                type: array
+                items:
+                  type: array
+                  items: { type: number }
+            thrownAt:
+              type: array
+              items: { type: number }
+              description: Seconds after playbackStartsAt each colour is thrown, by colour index.
+            duration: { type: number, description: Seconds of motion. }
+        playbackStartsAt: { type: integer, description: When the dice start moving (ms, server clock). }
+        serverSeed: { type: string, description: Revealed at results; hashes to serverSeedHash. }
+        forced: { type: boolean, description: Dev only — see POST /api/debug/force-outcome. }
+
     SeedContext:
       type: object
       required: [serverSeedHash, clientSeed, nonce]
@@ -685,7 +919,7 @@ components:
           type: object
           description: Only the forced fields are present; {} means nothing is forced.
           properties:
-            multiplier: { type: string }
+            winner: { $ref: "#/components/schemas/Colour" }
         simulation:
           type: object
           required: [latencyMs, errorRate]
@@ -696,8 +930,20 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: The sessionToken returned by POST /api/session.
+      description: The sessionToken returned by POST /api/session (only /api/debug/add-funds and /api/session/refresh use it).
   responses:
+    RgsError:
+      description: Stake-style error
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error, message]
+            properties:
+              error:
+                type: string
+                enum: [ERR_VAL, ERR_IPB, ERR_IS, ERR_GLE, ERR_GEN]
+              message: { type: string }
     Error:
       description: Structured error
       content:

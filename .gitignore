@@ -11,6 +11,10 @@ lerna-debug.log*
 
 node_modules
 dist
+dist-multi
+dist-staging
+playwright-report-multi
+playwright-report-staging
 dist-ssr
 *.local
 
@@ -43,3 +47,11 @@ dist-ssr
 /storybook-static/
 /server/data/*-shm
 /server/data/*-wal
+
+# Math SDK: the venv, generated rounds/books, and the published files the mock server loads
+/math/env/
+/math/games/*/rounds/
+/math/games/*/library/
+/server/data/
+__pycache__/
+*.egg-info/

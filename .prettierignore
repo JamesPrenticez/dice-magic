@@ -12,3 +12,6 @@ playwright-report
 test-results
 
 pnpm-lock.yaml
+
+# The vendored Math SDK and its generated output.
+math

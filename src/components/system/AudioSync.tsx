@@ -2,6 +2,7 @@ import { useEffect } from "react";
 
 import { useAudioStore } from "@stores/audioStore";
 import { useRoundStore } from "@stores/roundStore";
+import { betResult } from "@utils/playback";
 import { playSfx, setMasterVolume, setMuted, SFX } from "@utils/sound";
 
 /**
@@ -22,8 +23,9 @@ export function AudioSync({ playing, resultOpen }: { playing: boolean; resultOpe
 
 	useEffect(() => {
 		if (!resultOpen) return;
-		const won = Number(useRoundStore.getState().round?.payout.net ?? 0) > 0;
-		playSfx(won ? SFX.win : SFX.fail);
+		const round = useRoundStore.getState().round;
+		const result = round && betResult(round);
+		if (result) playSfx(result === "won" ? SFX.win : SFX.fail);
 	}, [resultOpen]);
 
 	return null;

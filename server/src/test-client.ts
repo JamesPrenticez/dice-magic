@@ -50,6 +50,3 @@ export function startTestServer(port: number) {
 
 	return { base, call, newSession };
 }
-
-export const startBody = (stake: unknown) => ({ message: { start: { stake } } });
-export const completeBody = (roundId: string) => ({ message: { complete: { roundId } } });

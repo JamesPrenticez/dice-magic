@@ -1,37 +1,40 @@
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 
-import { type RoundSnapshot, useRoundStore } from "./roundStore";
+import { makeRound } from "@utils/roundFixtures";
 
-const OPEN: RoundSnapshot = {
-	roundId: "r1",
-	status: "open",
-	stake: "1.00",
-	outcome: { multiplier: "0.50" },
-	payout: { total: "0.50", wagered: "1.00", net: "-0.50" }
-};
+import { useRoundStore } from "./roundStore";
 
 beforeEach(() => {
-	useRoundStore.setState({ round: null });
+	useRoundStore.setState({ round: null, finished: false });
+	vi.restoreAllMocks();
 });
 
-it("starts empty — nothing to present until the server opens a round", () => {
-	expect(useRoundStore.getState().round).toBeNull();
+it("starts empty", () => {
+	expect(useRoundStore.getState()).toMatchObject({ round: null, finished: false });
 });
 
-it("setRound mirrors the server's round verbatim", () => {
-	useRoundStore.getState().setRound(OPEN);
-	expect(useRoundStore.getState().round).toBe(OPEN);
+it("starts a round on the local clock, unfinished", () => {
+	vi.spyOn(Date, "now").mockReturnValue(5_000);
+	const round = makeRound({ betId: "b9" });
+
+	useRoundStore.getState().startRound(round);
+
+	expect(useRoundStore.getState().round).toMatchObject({ betId: "b9", startedAt: 5_000 });
+	expect(useRoundStore.getState().finished).toBe(false);
 });
 
-it("setRound replaces wholesale — start then settle, no merge", () => {
-	useRoundStore.getState().setRound(OPEN);
-	const settled = { ...OPEN, status: "completed" as const };
-	useRoundStore.getState().setRound(settled);
-	expect(useRoundStore.getState().round).toBe(settled);
+it("a new round is unfinished even after the last one finished", () => {
+	useRoundStore.getState().startRound(makeRound());
+	useRoundStore.getState().finishRound();
+	expect(useRoundStore.getState().finished).toBe(true);
+
+	useRoundStore.getState().startRound(makeRound({ betId: "b2" }), 1);
+
+	expect(useRoundStore.getState().finished).toBe(false);
 });
 
-it("clearRound drops back to no active round", () => {
-	useRoundStore.getState().setRound(OPEN);
+it("clears the round", () => {
+	useRoundStore.getState().startRound(makeRound());
 	useRoundStore.getState().clearRound();
-	expect(useRoundStore.getState().round).toBeNull();
+	expect(useRoundStore.getState()).toMatchObject({ round: null, finished: false });
 });

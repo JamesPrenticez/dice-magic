@@ -1,14 +1,129 @@
-// The wire contract (docs/ARCHITECTURE.md §5). The mock server mirrors these shapes
-// by hand — there is no shared package. Only `@api` imports this to talk to the
-// server; stores and components use the typed helpers instead.
-//
-// Wire rules: camelCase fields; money is always a decimal string ("1.00"),
-// never a float; zero-valued fields are emitted, not omitted.
-//
-// A new game extends this file: add its own fields to `StartMessage` (what the
-// player chooses) and `Outcome` (what the server decided), and mirror them in
-// server/src/rounds.ts and server/openapi.yaml.
+import type { Bet } from "./multiplayer";
 
+// The wire contract (docs/ARCHITECTURE.md §5): Stake's RGS wallet API, which the mock server in server/ mirrors
+// (server/src/routes/rgs.ts). Only `@api` imports the Rgs* types to talk to the server and turns them into the domain
+// types below; stores and components only ever see those.
+//
+// Wire rules: money is an integer with six decimals (1_000_000 = 1.00); the client's own money is a decimal string
+// ("1.00"), converted at the `@api` boundary. A bet mode is a colour.
+
+/** Non-2xx responses from the RGS carry this: `error` is an `ERR_*` code. */
+export interface RgsErrorBody {
+	error: string;
+	message: string;
+}
+
+export interface RgsBalance {
+	/** Micro-units: 1_000_000 = 1.00. */
+	amount: number;
+	currency: string;
+}
+
+// --- The dice ---
+
+export type Colour = "red" | "green" | "blue" | "purple";
+
+/** [x, y, z] in cm — z up, the arena centred on the origin. */
+export type Vec3 = [number, number, number];
+/** Unit quaternion [w, x, y, z]. */
+export type Quat = [number, number, number, number];
+
+export interface DiceResult {
+	colour: Colour;
+	/** Number facing up at rest, 1–20. */
+	face: number;
+	/** Centre of the die to the arena centre, cm. */
+	distance: number;
+	/** Its centre left the arena — it cannot win. */
+	eliminated: boolean;
+	/** face − distance; null when eliminated. */
+	score: number | null;
+	position: Vec3;
+	orientation: Quat;
+}
+
+/** One pre-simulated round — what a book's `diceRound` event carries. The client only replays it. */
+export interface DiceRound {
+	/** Physics configuration the round was simulated with. */
+	version: string;
+	/** Throwing order, first to last. */
+	order: Colour[];
+	/** One per colour, in red, green, blue, purple order. */
+	dice: DiceResult[];
+	/** Surviving colours sharing the highest score; empty if every die was eliminated. */
+	winners: Colour[];
+	keyframeHz: number;
+	/** keyframes[frame][colourIndex] = [x, y, z, qw, qx, qy, qz]. */
+	keyframes: number[][][];
+	/** Seconds after the dice start moving that each colour is thrown, by colour index. */
+	thrownAt: number[];
+	/** Seconds of motion. */
+	duration: number;
+}
+
+export interface DiceRoundEvent extends DiceRound {
+	index: number;
+	type: "diceRound";
+	id: number;
+}
+
+export interface FinalWinEvent {
+	index: number;
+	type: "finalWin";
+	/** Integer, 100 = 1.0x. */
+	amount: number;
+}
+
+export type RgsEvent = DiceRoundEvent | FinalWinEvent;
+
+// --- RGS endpoints: every request carries `sessionID`; POST /wallet/play also `amount` and `mode`. ---
+
+export interface RgsRound {
+	betID: string;
+	/** The colour bet on. */
+	mode: Colour;
+	/** Micro-units staked. */
+	amount: number;
+	/** Decimal: 3.8 is 3.8x the stake. */
+	payoutMultiplier: number;
+	/** Micro-units this round pays. */
+	payout: number;
+	/** True while the round still has to be ended (/wallet/end-round) to be paid. */
+	active: boolean;
+	/** The book's events. */
+	state: RgsEvent[];
+	event?: string;
+}
+
+export interface RgsBetConfig {
+	minBet: number;
+	maxBet: number;
+	stepBet: number;
+	defaultBetLevel: number;
+	betLevels: number[];
+}
+
+/** POST /wallet/authenticate — the active (unpaid) round is returned so a reload can resume it. */
+export interface AuthenticateResponse {
+	balance: RgsBalance;
+	config: RgsBetConfig;
+	round: RgsRound | null;
+}
+
+/** POST /wallet/play. */
+export interface PlayResponse {
+	balance: RgsBalance;
+	round: RgsRound;
+}
+
+/** POST /wallet/balance and POST /wallet/end-round. */
+export interface BalanceResponse {
+	balance: RgsBalance;
+}
+
+// --- What the rest of the client sees ---
+
+/** POST /api/session — the dev mock's launch; its token is the RGS sessionID. Production gets `sessionID` in the URL. */
 export interface SessionResponse {
 	sessionToken: string;
 	playerId: string;
@@ -16,146 +131,51 @@ export interface SessionResponse {
 	balance: string;
 }
 
-export interface BalanceResponse {
-	balance: string;
-	currency: string;
-}
-
-/** POST /api/game/current — balance plus any in-progress round to resume. */
-export interface CurrentResponse {
-	balance: string;
-	currency: string;
-	active: boolean;
-	roundId?: string;
-	/** The open round's stake — present only when active. The outcome and payout are deliberately withheld
-	 *  here; call getRound(roundId) for the full result to resume presentation from. */
+/** A round to replay. Money is decimal strings. The bet fields are absent when the player is only watching a shared
+ *  round they did not bet on (multi mode); a single-player round always has them. */
+export interface Round {
+	betId?: string;
+	/** The colour the player bet on. */
+	colour?: Colour;
+	/** Decimal string. */
 	stake?: string;
+	/** Decimal string — what the round pays (0.00 for a loss, the stake for a refund). */
+	payout?: string;
+	/** Still has to be ended to pay out. */
+	active: boolean;
+	dice: DiceRound;
 }
 
-/** Non-2xx responses carry this instead of a result. */
-export interface ErrorBody {
-	error: { code: string; message: string };
+export interface Balance {
+	/** Decimal string. */
+	balance: string;
+	currency: string;
 }
 
-/** What the server decided for a round. Extend with the game's own fields (symbols, positions, …). */
-export interface Outcome {
-	/** Decimal string, in multiples of the stake. "0.00" is a loss; below 1 is a partial return. */
-	multiplier: string;
+/** Balance plus the round to resume, if there is one. */
+export interface CurrentResponse extends Balance {
+	round: Round | null;
 }
 
-/** Provably-fair context recorded with a round. The raw server seed is withheld until it is
- *  rotated away and revealed. */
-export interface RoundSeed {
-	serverSeedHash: string;
-	clientSeed: string;
-	nonce: number;
-}
-
-// --- Round play — POST /api/game/play, the { message: { <oneVariant> } } envelope ---
-
+/** A bet as the player composes it. */
 export interface StartMessage {
-	/** Decimal string. Add the game's other bet choices here. */
-	stake: string;
-}
-
-export interface CompleteMessage {
-	roundId: string;
-}
-
-/** Exactly one variant set. */
-export type PlayMessage = { start: StartMessage } | { complete: CompleteMessage };
-
-export interface PlayRequest {
-	message: PlayMessage;
-}
-
-export interface PayoutResult {
-	/** Decimal string — the stake times the outcome's multiplier; what `complete` credits to balance. */
-	total: string;
-	/** Decimal string — the stake; what `start` already debited. */
-	wagered: string;
-	/** Decimal string — `total` − `wagered`; negative (leading "-") when the round pays less than the stake. */
-	net: string;
-}
-
-export interface RoundResult {
-	roundId: string;
 	/** Decimal string. */
 	stake: string;
-	outcome: Outcome;
-	payout: PayoutResult;
-	/** Always "0" on /game/play responses — NOT authoritative. Read balance from getBalance(). */
-	metadata: { balance: string };
+	colour: Colour;
 }
 
-/** POST /api/game/play response envelope. */
-export interface PlayResponse {
-	message: RoundResult;
-	roundId: string;
-}
-
-export type RoundStatus = "open" | "completed";
-
-/** GET /api/game/round/{id} — always full detail, regardless of status. */
-export interface RoundDetailResponse {
-	roundId: string;
-	status: RoundStatus;
-	stake: string;
-	outcome: Outcome;
-	payout: PayoutResult;
-	seed: RoundSeed;
-}
-
-export interface HistoryEntry {
-	roundId: string;
-	stake: string;
-	outcome: Outcome;
-	payout: PayoutResult;
-	seed: RoundSeed;
-	completedAt: string; // ISO-8601
-}
-
-/** GET /api/game/history — full list, no pagination. */
-export interface HistoryResponse {
-	rounds: HistoryEntry[];
-}
-
-// --- Provably-fair seeds — /api/seed/*, POST /api/game/verify ---
-
-/** POST /api/seed/current — active seed context. */
-export interface SeedResponse {
-	serverSeedHash: string;
-	clientSeed: string;
-	nonce: number;
-}
-
-/** POST /api/seed/upcoming — hash of the next server seed, active after a rotate. */
-export interface UpcomingSeedResponse {
-	serverSeedHash: string;
-}
-
-/** POST /api/seed/reveal — a rotated-away pair with the server seed disclosed. */
-export interface RevealedSeedResponse {
-	serverSeed: string;
-	serverSeedHash: string;
-	clientSeed: string;
-	nonce: number;
-}
-
-/** POST /api/game/verify — a round recomputed from a seed triple. Compare it to the round's stored outcome;
- *  a match is the proof. */
-export interface VerifyResponse {
-	serverSeedHash: string;
-	clientSeed: string;
-	nonce: number;
-	outcome: Outcome;
+/** A placed bet: the debited balance, plus either the round to replay (single) or the bet taken on the shared round
+ *  (multi — the round itself arrives by push). */
+export interface PlayResult extends Balance {
+	round?: Round;
+	bet?: Bet;
 }
 
 // --- Dev controls — /api/debug/*, gated by VITE_DEBUG, absent in production ---
 
-/** Pins every round to one multiplier from the server's table. `{}` clears the override. */
+/** Only picks rounds this colour wins alone. `{}` clears the override. */
 export interface ForcedOutcome {
-	multiplier?: string;
+	winner?: Colour;
 }
 
 export interface DebugSimulation {

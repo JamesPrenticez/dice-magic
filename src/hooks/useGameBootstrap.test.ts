@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import type { Application } from "pixi.js";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 
 import { useGameStore } from "@stores/gameStore";
 
@@ -10,12 +10,7 @@ vi.mock("@api", () => ({ initSession: () => new Promise(() => {}) }));
 vi.mock("@utils/loadAssets", () => ({ loadBootAssets: () => Promise.resolve({}) }));
 
 beforeEach(() => {
-	vi.useFakeTimers();
 	useGameStore.setState({ phase: "loading" });
-});
-
-afterEach(() => {
-	vi.useRealTimers();
 });
 
 /** A fake <Application> whose ticker fires addOnce callbacks synchronously. */

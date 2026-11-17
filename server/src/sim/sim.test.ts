@@ -64,6 +64,39 @@ test("D20 geometry: 20 faces, 12 vertices, numbers 1–20, opposite faces sum to
 	assert.ok(geo.inertia > 0 && geo.inertia < PHYSICS_V1.diceRadius ** 2);
 });
 
+test("face numbering is pinned, because the client's die must match it", () => {
+	// Pinned identically in src/components/dice-scene/dieGeometry.test.ts — change one and the other test fails.
+	assert.deepEqual(
+		geo.faces.map(f => f.number),
+		[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 17, 18, 14, 16, 19, 13, 11, 15, 20]
+	);
+	assert.deepEqual(
+		geo.faces.map(f => f.verts),
+		[
+			[0, 2, 1],
+			[0, 1, 7],
+			[0, 6, 2],
+			[0, 5, 6],
+			[0, 7, 5],
+			[1, 2, 8],
+			[1, 3, 7],
+			[1, 8, 3],
+			[2, 6, 4],
+			[2, 4, 8],
+			[3, 11, 7],
+			[3, 8, 9],
+			[3, 9, 11],
+			[4, 6, 10],
+			[4, 9, 8],
+			[4, 10, 9],
+			[5, 10, 6],
+			[5, 7, 11],
+			[5, 11, 10],
+			[9, 10, 11]
+		]
+	);
+});
+
 test("topFace reports the face whose normal points up, for every face", () => {
 	for (const f of geo.faces) assert.equal(topFace(geo, rotateTo(f.normal, [0, 0, 1])), f.number);
 });

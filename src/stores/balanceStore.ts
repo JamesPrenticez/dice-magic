@@ -1,8 +1,8 @@
 import { create } from "zustand";
 
 // The server-authoritative player balance, mirrored for display (ARCHITECTURE
-// §14). Every value here came verbatim from a server response — POST
-// /api/game/current on boot, GET /api/game/balance, or a settled round. There
+// §14). Every value here came verbatim from a server response — the boot
+// authenticate, a bet's debit, or a settled round's payout. There
 // is deliberately no "adjust by delta" action: the client never computes the
 // authoritative balance (Rule 3), it only replaces this with what the server
 // last reported.

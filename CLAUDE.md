@@ -4,12 +4,22 @@
 
 <!-- Project-specific architecture, commands, and conventions go below. -->
 
-This is **Dice Magic**, copied from the `game-template` boilerplate. The placeholder game (`PlaceholderScene`, the multiplier table
-in `server/src/constants.ts`) still exists only to exercise the full round loop until it is replaced.
+This is **Dice Magic**: four server-simulated D20s are thrown into a 40 cm wall-less arena, and every player bets
+on one colour; each bet is dealt its own pre-simulated round (a Stake Math SDK "book") to watch. Score = face − distance from the centre (cm); the highest surviving score
+wins. It grew out of the `game-template` boilerplate. The build plan is [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md), the
+design is [docs/DICE-MAGIC-SPEC.md](docs/DICE-MAGIC-SPEC.md).
 
 - Architecture and the rules for working in it: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (§40 is the short
   list — the client presents, the server decides).
-- Starting a game from the template: [docs/NEW_GAME.md](docs/NEW_GAME.md).
+- The physics is `server/src/sim/` (versioned `PHYSICS_V1`; never edit a published version, add a new one). Outcomes
+  come from the Stake Math SDK (vendored in `math/`, pinned in `math/SDK_VERSION`): `pnpm math:rounds` runs the physics
+  into `math/games/dice_magic/rounds/`, then `pnpm math:books` (run `pnpm math:setup` once first: it makes the Python
+  venv `math/env` and needs Python 3.12+ on PATH) turns them into books, tunes the lookup-table
+  weights to 95% RTP and writes `server/data/` (the mock and the e2e specs need it; it is gitignored). The odds are
+  `WIN_MULTIPLIER` in `math/games/dice_magic/game_config.py` and nowhere else; `server/src/books.ts` just picks a book
+  by weight and `server/src/routes/rgs.ts` is the mock of Stake's `/wallet/*` API, which `src/api` speaks.
+- The die's face table exists on both sides (`server/src/sim/d20.ts`, `src/components/dice-scene/dieGeometry.ts`);
+  a test on each pins the same numbers — change one and you must change the other.
 - Per-game values live in `src/constants/config.ts` (`GAME_ID`, `GAME_TITLE`); every localStorage key derives
   from `GAME_ID`.
 - The UI kit is `src/game-ui` (`@game-ui`, tokens in `src/game-ui/styles/tokens.css`, namespace `--ui-*`).

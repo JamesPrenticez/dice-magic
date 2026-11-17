@@ -1,0 +1,102 @@
+import { render, screen, within } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+
+import { useBalanceStore } from "@stores/balanceStore";
+import { useRoundStore } from "@stores/roundStore";
+import type { Colour } from "@type/api";
+import { ANNOUNCE_MS } from "@utils/playback";
+import { makeDice, makeDiceRound, makePlayed } from "@utils/roundFixtures";
+
+import { RoundHud } from "./RoundHud";
+
+const clock = vi.hoisted(() => ({ now: 1_000 }));
+vi.mock("@hooks/useNow", () => ({ useNow: () => clock.now }));
+
+/** A round that started at t = 1000 and plays for 4 s after the announcement. */
+const round = (winners: Colour[], overrides = {}, eliminated: string[] = []) =>
+	makePlayed({
+		startedAt: 1_000,
+		colour: "red",
+		stake: "2.00",
+		payout: "7.60",
+		dice: makeDiceRound({ winners, duration: 4, dice: makeDice(eliminated) }),
+		...overrides
+	});
+const afterReplay = 1_000 + ANNOUNCE_MS + 4_000;
+
+beforeEach(() => {
+	clock.now = 1_000;
+	useBalanceStore.setState({ balance: "1000.00", currency: "USD" });
+	useRoundStore.setState({ round: null, finished: false });
+});
+
+it("prompts for a bet before there is a round", () => {
+	render(<RoundHud />);
+	expect(screen.getByText("Pick a colour and place your bet")).toBeInTheDocument();
+});
+
+it("announces the throwing order and shows the player's bet, but not what it pays", () => {
+	useRoundStore.setState({ round: round(["red"]) });
+	render(<RoundHud />);
+
+	expect(screen.getByText("Throwing order")).toBeInTheDocument();
+	const order = within(screen.getByRole("list", { name: "Throwing order" })).getAllByRole("listitem");
+	expect(order.map(li => li.textContent?.trim())).toEqual(["red", "green", "blue", "purple"]);
+	expect(screen.getByText(/Your bet: \$2\.00 on/)).toBeInTheDocument();
+	expect(screen.queryByText(/7\.60/)).not.toBeInTheDocument();
+});
+
+it("says the dice are rolling once they are thrown, and drops the order", () => {
+	clock.now = 1_000 + ANNOUNCE_MS + 1_000;
+	useRoundStore.setState({ round: round(["red"]) });
+	render(<RoundHud />);
+
+	expect(screen.getByText("The dice are rolling…")).toBeInTheDocument();
+	expect(screen.queryByRole("list", { name: "Throwing order" })).not.toBeInTheDocument();
+});
+
+it("names the winner and shows the player's win with the scoreboard once the dice settle", () => {
+	clock.now = afterReplay;
+	useRoundStore.setState({ round: round(["red"]) });
+	render(<RoundHud />);
+
+	expect(screen.getByText("Winner: red")).toBeInTheDocument();
+	expect(screen.getByRole("status")).toHaveTextContent("You won $7.60");
+	expect(screen.getByRole("table", { name: "Scores" })).toBeInTheDocument();
+	expect(screen.queryByText(/Your bet:/)).not.toBeInTheDocument();
+});
+
+it("shows a tie's winners together", () => {
+	clock.now = afterReplay;
+	useRoundStore.setState({ round: round(["red", "blue"], { payout: "3.80" }) });
+	render(<RoundHud />);
+
+	expect(screen.getByText("Winner: red & blue")).toBeInTheDocument();
+	expect(screen.getByRole("status")).toHaveTextContent("You won $3.80");
+});
+
+it("shows a loss as no win", () => {
+	clock.now = afterReplay;
+	useRoundStore.setState({ round: round(["blue"], { payout: "0.00", active: false }) });
+	render(<RoundHud />);
+
+	expect(screen.getByRole("status")).toHaveTextContent("No win");
+});
+
+it("refunds the stake when every die was eliminated", () => {
+	clock.now = afterReplay;
+	useRoundStore.setState({ round: round([], { payout: "2.00" }, ["red", "green", "blue", "purple"]) });
+	render(<RoundHud />);
+
+	expect(screen.getByText("No winner")).toBeInTheDocument();
+	expect(screen.getByRole("status")).toHaveTextContent("Stake refunded $2.00");
+});
+
+it("shows an eliminated die as out in the scoreboard", () => {
+	clock.now = afterReplay;
+	useRoundStore.setState({ round: round(["blue"], { payout: "0.00" }, ["red"]) });
+	render(<RoundHud />);
+
+	const rows = within(screen.getByRole("table", { name: "Scores" })).getAllByRole("row");
+	expect(within(rows[1]).getByText("out")).toBeInTheDocument(); // red is the first die
+});

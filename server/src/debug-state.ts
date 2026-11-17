@@ -4,12 +4,10 @@
 // other mock-server store.
 //
 // Kept deliberately dumb: it stores loosely-typed values and validates
-// nothing. routes/debug.ts owns validation; rounds.ts and http.ts read these.
+// nothing. routes/debug.ts owns validation; rgs.ts and http.ts read these.
 
-/** A forced outcome: pins the next rounds to one multiplier from the table (legacy) and/or one winning colour. */
+/** A forced outcome: only books this colour wins alone are picked. */
 export interface ForcedOutcome {
-	multiplier?: string;
-	/** Dice Magic: re-roll with fresh seeds (so the round will not verify) until this colour is the sole winner. */
 	winner?: string;
 }
 
@@ -47,8 +45,16 @@ export function getDebugState() {
 	return { forcedOutcome: forced, simulation };
 }
 
-/** Clears every debug override — used by reset-session. */
+const resetHooks: Array<() => void> = [];
+
+/** Lets a game module (rgs.ts, multiplayer/) clear its own state when reset-session drops everything. */
+export function onDebugReset(hook: () => void): void {
+	resetHooks.push(hook);
+}
+
+/** Clears every debug override and runs each module's reset hook — used by reset-session. */
 export function resetDebugState(): void {
+	for (const hook of resetHooks) hook();
 	forced = {};
 	simulation.latencyMs = 0;
 	simulation.errorRate = 0;

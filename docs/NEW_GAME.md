@@ -16,13 +16,12 @@ deleting them.
 
 The server owns the maths; nothing the client does can change an outcome.
 
-- `server/src/constants.ts` — the odds. The placeholder is a weighted multiplier table returning 96%.
-- `server/src/rounds.ts` — the `Outcome` type and `rollRound`. Keep `rollRound` pure and deterministic in
-  `(serverSeed, clientSeed, nonce)`: `POST /api/game/verify` replays it, and it must never read debug state.
-  Draw everything from the one `byteStream` so a round is reproducible from its seeds.
-- `server/src/routes/game.ts` — `validateStake` is the bet validation. If the player chooses more than a stake
-  (lines, volatility, a bet type), validate it here, store it on the `Round`, and return it from `/current` only if
-  the client needs it to resume.
+- `math/games/<game>/` — the Stake Math SDK game: its `game_config.py` holds the odds and bet modes, `gamestate.py`
+  builds one book per simulation. Keep generation deterministic from a fixed master seed, and see
+  `docs/ARCHITECTURE.md` §42 for the `pnpm math:*` pipeline that writes `server/data/`.
+- `server/src/routes/rgs.ts` — the mock of Stake's `/wallet/*` API and its bet validation (limits, balance, one
+  unfinished round). If the player chooses more than a stake (lines, volatility, a bet type), model it as a bet
+  mode in the SDK game and validate it here.
 - `server/src/routes/debug.ts` and `debug-state.ts` — how a developer pins an outcome. Change `ForcedOutcome` to
   whatever the game needs to be forced (a symbol, a bonus, a jackpot).
 - `server/src/rounds.test.ts` — set `TARGET_RTP`. It checks the table's RTP and that a long simulation lands on it.
