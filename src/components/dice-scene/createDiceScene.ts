@@ -30,7 +30,15 @@ const DIE_RADIUS = 1.2;
 /** Everything inside this radius (cm) stays in frame: the arena plus the throwing positions. */
 const FIT_RADIUS = 31;
 const FOV = 34;
-const VIEW_DIRECTION = new Vector3(0, 1, 0.85).normalize();
+/** The default view: from the front, this far above the horizon (rad). */
+const DEFAULT_PITCH = 0.774;
+const DEFAULT_YAW = -0.138;
+const DEFAULT_ZOOM = 0.7918895703645403;
+/** How far the player can tilt the view (rad above the horizon): never under the floor, never past straight down. */
+const MIN_PITCH = 0.45;
+const MAX_PITCH = 1.5;
+/** How far the player can zoom in, as a fraction of the default distance. They can't zoom out past the default. */
+const MIN_ZOOM = 0.35;
 
 /** A colour from a CSS custom property, so the palette stays in styles/colors.css. */
 function cssColour(name: string): Color {
@@ -41,6 +49,12 @@ function cssColour(name: string): Color {
 export interface DiceScene {
 	/** Fit the drawing buffer and camera to a CSS-pixel size. */
 	resize: (width: number, height: number) => void;
+	/** Player view control: turn by `yaw` and tilt by `pitch` (rad), on top of the automatic framing. */
+	orbit: (yaw: number, pitch: number) => void;
+	/** Player view control: multiply the distance by `factor` (< 1 closer), within limits. */
+	zoom: (factor: number) => void;
+	/** Back to the default angle and distance. */
+	resetView: () => void;
 	/** Pose the four dice (red, green, blue, purple) and draw a frame. */
 	render: (samples: DieSample[]) => void;
 	dispose: () => void;
@@ -107,19 +121,48 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 		return die;
 	});
 
-	const resize = (width: number, height: number) => {
-		renderer.setSize(width, height, false);
-		camera.aspect = width / height;
-		// Fit a sphere around the arena into whichever field of view is the narrower one.
+	// The player's view of the arena: turn, tilt and distance (a fraction of the default).
+	let yaw = DEFAULT_YAW;
+	let pitch = DEFAULT_PITCH;
+	let zoomLevel = DEFAULT_ZOOM;
+
+	const placeCamera = () => {
+		// Fit a sphere of FIT_RADIUS around the arena centre into whichever field of view is the narrower one.
 		const halfV = (FOV * Math.PI) / 360;
 		const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
-		camera.position.copy(VIEW_DIRECTION).multiplyScalar(FIT_RADIUS / Math.sin(Math.min(halfV, halfH)));
+		camera.position
+			.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
+			.multiplyScalar((zoomLevel * FIT_RADIUS) / Math.sin(Math.min(halfV, halfH)));
 		camera.lookAt(0, 0, 0);
 		camera.updateProjectionMatrix();
 	};
 
+	const logView = () => console.log("camera", { yaw, pitch, zoomLevel, position: camera.position.toArray() });
+
+	const resize = (width: number, height: number) => {
+		renderer.setSize(width, height, false);
+		camera.aspect = width / height;
+		placeCamera();
+	};
+
 	return {
 		resize,
+		orbit(dYaw, dPitch) {
+			yaw += dYaw;
+			pitch = Math.min(MAX_PITCH, Math.max(MIN_PITCH, pitch + dPitch));
+			placeCamera();
+			logView();
+		},
+		zoom(factor) {
+			zoomLevel = Math.min(1, Math.max(MIN_ZOOM, zoomLevel * factor));
+			placeCamera();
+			logView();
+		},
+		resetView() {
+			[yaw, pitch, zoomLevel] = [DEFAULT_YAW, DEFAULT_PITCH, DEFAULT_ZOOM];
+			placeCamera();
+			logView();
+		},
 		render(samples) {
 			samples.forEach((s, i) => {
 				const die = dice[i];
