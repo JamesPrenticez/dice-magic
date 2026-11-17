@@ -1,0 +1,28 @@
+{
+	"modes": [
+		{
+			"name": "red",
+			"cost": 1.0,
+			"events": "books_red.jsonl.zst",
+			"weights": "lookUpTable_red_0.csv"
+		},
+		{
+			"name": "green",
+			"cost": 1.0,
+			"events": "books_green.jsonl.zst",
+			"weights": "lookUpTable_green_0.csv"
+		},
+		{
+			"name": "blue",
+			"cost": 1.0,
+			"events": "books_blue.jsonl.zst",
+			"weights": "lookUpTable_blue_0.csv"
+		},
+		{
+			"name": "purple",
+			"cost": 1.0,
+			"events": "books_purple.jsonl.zst",
+			"weights": "lookUpTable_purple_0.csv"
+		}
+	]
+}

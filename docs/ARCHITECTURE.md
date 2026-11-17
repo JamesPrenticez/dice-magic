@@ -63,7 +63,7 @@ src/
 server/src/       index, http (router), books (Math SDK books, weighted pick), rounds (scoring), sim/ (deterministic
                   physics), config, sessions, operator-auth, rng, money, debug-state, routes/{rgs,session,operator,debug,docs}
 server/scripts/   generate-rounds (physics → rounds for the Math SDK)
-server/data/      generated, gitignored: the SDK's published books, lookup tables and index.json (§42)
+server/data/      generated, committed (Render deploys it as-is): the SDK's published books, lookup tables and index.json (§42)
 math/             the vendored Stake Math SDK plus our game, games/dice_magic (§42)
 ```
 

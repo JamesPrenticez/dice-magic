@@ -52,6 +52,5 @@ dist-ssr
 /math/env/
 /math/games/*/rounds/
 /math/games/*/library/
-/server/data/
 __pycache__/
 *.egg-info/
