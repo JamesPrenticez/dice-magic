@@ -64,15 +64,18 @@ const LeftButtons = styled.div`
 	}
 `;
 
-/* Balance and total bet side by side. Last in the portrait column, first in the row from landscape up . */
+/* Portrait phones: transparent, balance and total bet sit in the bar's bottom corners. From landscape up: a row, first in the bar. */
 const Stats = styled.div`
-	order: 1;
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--spacing-md);
+	display: contents;
+
+	@media ${breakpoint.landscapeOrTablet} {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--spacing-md);
+	}
 
 	@media ${breakpoint.landscape} {
 		order: -1;
@@ -120,12 +123,22 @@ const RightPanel = styled(Panel)`
 const Bar = styled.div`
 	box-sizing: border-box;
 	pointer-events: none;
-	display: flex;
-	flex-direction: column;
 	flex-grow: 1;
-	gap: var(--spacing-sm);
+	/* Portrait phones: audio | bet | menu, the colours under the bet button, then balance | stake | total bet. */
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
+	grid-template-areas:
+		"audio cta menu"
+		"colours colours colours"
+		"balance bet total";
+	align-items: center;
+	gap: var(--spacing-sm) var(--spacing-md);
 	padding: var(--spacing-sm) var(--spacing-md);
 	background: color-mix(in srgb, var(--color-black) 72%, transparent);
+
+	@media ${breakpoint.landscapeOrTablet} {
+		display: flex;
+	}
 
 	@media ${breakpoint.landscape} {
 		flex-direction: row;

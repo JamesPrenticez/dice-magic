@@ -6,6 +6,7 @@ import type { Colour } from "@type/api";
 
 const Row = styled.div`
 	display: flex;
+	grid-area: colours;
 	gap: var(--spacing-xs);
 	pointer-events: auto;
 `;
@@ -13,7 +14,7 @@ const Row = styled.div`
 const Swatch = styled.button<{ $colour: Colour }>`
 	flex: 1 1 0;
 	min-width: 4.4rem;
-	min-height: 4.4rem;
+	min-height: 3.6rem;
 	padding: 0;
 	border: var(--border-thickness) solid transparent;
 	border-radius: 50%;

@@ -10,7 +10,7 @@ export const AudioSection = ({ onOpenVolume }: { onOpenVolume: () => void }) => 
 
 	return (
 		<SideTrigger
-			$slot={1}
+			$area="audio"
 			data-ignore-click-away
 			onClick={() => {
 				toggleMuted();
