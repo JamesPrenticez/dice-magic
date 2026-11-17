@@ -1,0 +1,32 @@
+# Render Blueprint: the game server (Docker web service) and the client (static site).
+# After the first deploy, set the two URLs marked sync:false in the dashboard:
+#   dice-magic-web  VITE_API_BASE_URL = the server's public URL (https://dice-magic-server.onrender.com)
+#   dice-magic-server CORS_ORIGIN     = the client's public URL (https://dice-magic-web.onrender.com), no trailing slash
+# then redeploy the client (VITE_* is baked in at build time).
+services:
+  - type: web
+    name: dice-magic-server
+    runtime: docker
+    healthCheckPath: /api/health
+    envVars:
+      - key: SERVER_MODE
+        value: single # keep equal to the client's VITE_GAME_MODE
+      - key: OPERATOR_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false
+
+  - type: web
+    name: dice-magic-web
+    runtime: static
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm build
+    staticPublishPath: dist
+    envVars:
+      - key: NODE_VERSION
+        value: 24
+      - key: HUSKY
+        value: "0"
+      - key: VITE_GAME_MODE
+        value: single
+      - key: VITE_API_BASE_URL
+        sync: false
