@@ -31,7 +31,9 @@ const DIE_RADIUS = 1.2;
 const FIT_RADIUS = 31;
 const FOV = 34;
 /** The default view: from the front, this far above the horizon (rad). */
-const DEFAULT_PITCH = Math.atan2(1, 0.85);
+const DEFAULT_PITCH = 0.774;
+const DEFAULT_YAW = -0.138;
+const DEFAULT_ZOOM = 0.7918895703645403;
 /** How far the player can tilt the view (rad above the horizon): never under the floor, never past straight down. */
 const MIN_PITCH = 0.45;
 const MAX_PITCH = 1.5;
@@ -120,9 +122,9 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 	});
 
 	// The player's view of the arena: turn, tilt and distance (a fraction of the default).
-	let yaw = 0;
+	let yaw = DEFAULT_YAW;
 	let pitch = DEFAULT_PITCH;
-	let zoomLevel = 1;
+	let zoomLevel = DEFAULT_ZOOM;
 
 	const placeCamera = () => {
 		// Fit a sphere of FIT_RADIUS around the arena centre into whichever field of view is the narrower one.
@@ -134,6 +136,8 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 		camera.lookAt(0, 0, 0);
 		camera.updateProjectionMatrix();
 	};
+
+	const logView = () => console.log("camera", { yaw, pitch, zoomLevel, position: camera.position.toArray() });
 
 	const resize = (width: number, height: number) => {
 		renderer.setSize(width, height, false);
@@ -147,14 +151,17 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 			yaw += dYaw;
 			pitch = Math.min(MAX_PITCH, Math.max(MIN_PITCH, pitch + dPitch));
 			placeCamera();
+			logView();
 		},
 		zoom(factor) {
 			zoomLevel = Math.min(1, Math.max(MIN_ZOOM, zoomLevel * factor));
 			placeCamera();
+			logView();
 		},
 		resetView() {
-			[yaw, pitch, zoomLevel] = [0, DEFAULT_PITCH, 1];
+			[yaw, pitch, zoomLevel] = [DEFAULT_YAW, DEFAULT_PITCH, DEFAULT_ZOOM];
 			placeCamera();
+			logView();
 		},
 		render(samples) {
 			samples.forEach((s, i) => {
