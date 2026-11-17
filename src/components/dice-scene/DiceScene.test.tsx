@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { useRoundStore } from "@stores/roundStore";
@@ -6,7 +6,14 @@ import { makeDiceRound, makePlayed } from "@utils/roundFixtures";
 
 import { DiceScene } from "./DiceScene";
 
-const scene = vi.hoisted(() => ({ resize: vi.fn(), render: vi.fn(), dispose: vi.fn() }));
+const scene = vi.hoisted(() => ({
+	resize: vi.fn(),
+	render: vi.fn(),
+	dispose: vi.fn(),
+	orbit: vi.fn(),
+	zoom: vi.fn(),
+	resetView: vi.fn()
+}));
 vi.mock("./createDiceScene", () => ({ createDiceScene: () => scene }));
 
 let frame: FrameRequestCallback | undefined;
@@ -73,4 +80,47 @@ it("keeps drawing, and stops cleanly on unmount", () => {
 	expect(cancelAnimationFrame).toHaveBeenCalledWith(7);
 	expect(disconnect).toHaveBeenCalledOnce();
 	expect(scene.dispose).toHaveBeenCalledOnce();
+});
+
+const pointer = (type: string, id: number, x: number, y: number) =>
+	fireEvent(
+		document.querySelector("canvas")!,
+		Object.assign(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true }), { pointerId: id })
+	);
+
+it("turns and tilts the view when dragged with one finger, and stops once it lifts", () => {
+	render(<DiceScene />);
+	pointer("pointerdown", 1, 100, 100);
+	pointer("pointermove", 1, 90, 120);
+	expect(scene.orbit).toHaveBeenCalledOnce();
+	const [yaw, pitch] = scene.orbit.mock.calls[0];
+	expect(yaw).toBeGreaterThan(0); // dragged left → the view swings round to the right
+	expect(pitch).toBeGreaterThan(0); // dragged down → looks more from above
+
+	pointer("pointerup", 1, 90, 120);
+	pointer("pointermove", 1, 50, 50);
+	expect(scene.orbit).toHaveBeenCalledOnce();
+});
+
+it("zooms in when two fingers pinch together, out when they spread, and ignores a pinch's own orbit", () => {
+	render(<DiceScene />);
+	pointer("pointerdown", 1, 100, 100);
+	pointer("pointerdown", 2, 200, 100);
+	pointer("pointermove", 2, 150, 100); // 100 px apart → 50
+	expect(scene.zoom).toHaveBeenLastCalledWith(2);
+	pointer("pointermove", 2, 250, 100); // 50 → 150
+	expect(scene.zoom.mock.lastCall?.[0]).toBeCloseTo(1 / 3);
+	expect(scene.orbit).not.toHaveBeenCalled();
+});
+
+it("zooms with the scroll wheel and resets the view on a double tap", () => {
+	render(<DiceScene />);
+	const canvas = document.querySelector("canvas")!;
+	fireEvent.wheel(canvas, { deltaY: 100 });
+	expect(scene.zoom.mock.lastCall?.[0]).toBeGreaterThan(1);
+	fireEvent.wheel(canvas, { deltaY: -100 });
+	expect(scene.zoom.mock.lastCall?.[0]).toBeLessThan(1);
+
+	fireEvent.doubleClick(canvas);
+	expect(scene.resetView).toHaveBeenCalledOnce();
 });

@@ -87,25 +87,27 @@ it("looks down at the arena centre from a fixed angle", () => {
 	expect(scene.camera.position.x).toBe(0);
 });
 
-it("eases in on the winner, and back out to the whole arena for the next round", () => {
-	vi.useFakeTimers();
+it("lets the player orbit and zoom within limits, and reset", () => {
 	const scene = make();
-	scene.resize(400, 800);
-	const wide = scene.camera.position.length();
-	const hidden = sample({ visible: false });
+	scene.resize(800, 600);
+	const start = scene.camera.position.clone();
 
-	for (let i = 0; i < 120; i++) {
-		vi.advanceTimersByTime(16);
-		scene.render([sample({ position: [10, 0, 1], state: "winner" }), hidden, hidden, hidden]);
-	}
-	expect(scene.camera.position.length()).toBeLessThan(wide / 2);
+	scene.orbit(Math.PI / 2, 0);
+	expect(scene.camera.position.x).toBeGreaterThan(Math.abs(scene.camera.position.z)); // swung round to the side
+	expect(scene.camera.position.length()).toBeCloseTo(start.length());
 
-	for (let i = 0; i < 240; i++) {
-		vi.advanceTimersByTime(16);
-		scene.render([hidden, hidden, hidden, hidden]);
-	}
-	expect(scene.camera.position.length()).toBeCloseTo(wide, 0);
-	vi.useRealTimers();
+	scene.orbit(0, -10); // tilting past the floor stops short of it
+	expect(scene.camera.position.y).toBeGreaterThan(0);
+	scene.orbit(0, 10);
+	expect(scene.camera.position.x).toBeGreaterThan(0);
+
+	scene.zoom(0.001);
+	expect(scene.camera.position.length()).toBeCloseTo(start.length() * 0.35);
+	scene.zoom(1000);
+	expect(scene.camera.position.length()).toBeCloseTo(start.length() * 1.0, 0); // can't zoom out past the framing
+
+	scene.resetView();
+	expect(scene.camera.position.toArray()).toEqual(start.toArray().map(v => expect.closeTo(v, 5)));
 });
 
 it("releases the renderer when disposed", () => {

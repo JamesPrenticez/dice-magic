@@ -21,17 +21,22 @@ import {
 } from "three";
 
 import { COLOURS } from "@constants/dice";
-import { FIT_RADIUS, frameDice } from "@utils/cameraFraming";
 import type { DieSample } from "@utils/playback";
 
 import { buildDieGeometry, buildNumberAtlas } from "./dieGeometry";
 
 const ARENA_RADIUS = 20;
 const DIE_RADIUS = 1.2;
+/** Everything inside this radius (cm) stays in frame: the arena plus the throwing positions. */
+const FIT_RADIUS = 31;
 const FOV = 34;
-const VIEW_DIRECTION = new Vector3(0, 1, 0.85).normalize();
-/** How quickly the camera eases toward its framing, per second. */
-const CAMERA_EASE = 3;
+/** The default view: from the front, this far above the horizon (rad). */
+const DEFAULT_PITCH = Math.atan2(1, 0.85);
+/** How far the player can tilt the view (rad above the horizon): never under the floor, never past straight down. */
+const MIN_PITCH = 0.45;
+const MAX_PITCH = 1.5;
+/** How far the player can zoom in, as a fraction of the default distance. They can't zoom out past the default. */
+const MIN_ZOOM = 0.35;
 
 /** A colour from a CSS custom property, so the palette stays in styles/colors.css. */
 function cssColour(name: string): Color {
@@ -42,6 +47,12 @@ function cssColour(name: string): Color {
 export interface DiceScene {
 	/** Fit the drawing buffer and camera to a CSS-pixel size. */
 	resize: (width: number, height: number) => void;
+	/** Player view control: turn by `yaw` and tilt by `pitch` (rad), on top of the automatic framing. */
+	orbit: (yaw: number, pitch: number) => void;
+	/** Player view control: multiply the distance by `factor` (< 1 closer), within limits. */
+	zoom: (factor: number) => void;
+	/** Back to the default angle and distance. */
+	resetView: () => void;
 	/** Pose the four dice (red, green, blue, purple) and draw a frame. */
 	render: (samples: DieSample[]) => void;
 	dispose: () => void;
@@ -108,21 +119,19 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 		return die;
 	});
 
-	// The camera eases between framings of the dice (see frameDice); `look` is in Three's y-up world.
-	const look = new Vector3();
-	const goalLook = new Vector3();
-	let radius = FIT_RADIUS;
-	let lastFrame = 0;
+	// The player's view of the arena: turn, tilt and distance (a fraction of the default).
+	let yaw = 0;
+	let pitch = DEFAULT_PITCH;
+	let zoomLevel = 1;
 
 	const placeCamera = () => {
-		// Fit a sphere of `radius` around the look-at point into whichever field of view is the narrower one.
+		// Fit a sphere of FIT_RADIUS around the arena centre into whichever field of view is the narrower one.
 		const halfV = (FOV * Math.PI) / 360;
 		const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
 		camera.position
-			.copy(VIEW_DIRECTION)
-			.multiplyScalar(radius / Math.sin(Math.min(halfV, halfH)))
-			.add(look);
-		camera.lookAt(look);
+			.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
+			.multiplyScalar((zoomLevel * FIT_RADIUS) / Math.sin(Math.min(halfV, halfH)));
+		camera.lookAt(0, 0, 0);
 		camera.updateProjectionMatrix();
 	};
 
@@ -132,22 +141,22 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 		placeCamera();
 	};
 
-	/** Ease toward the framing of the current poses (dt capped, so a stalled tab doesn't leap). */
-	const followDice = (samples: DieSample[]) => {
-		const now = performance.now();
-		const dt = Math.min((now - lastFrame) / 1000, 0.1);
-		lastFrame = now;
-		const goal = frameDice(samples);
-		const k = 1 - Math.exp(-CAMERA_EASE * dt);
-		look.lerp(goalLook.set(goal.center[0], goal.center[2], -goal.center[1]), k); // sim (x, y, z up) → world
-		radius += (goal.radius - radius) * k;
-		placeCamera();
-	};
-
 	return {
 		resize,
+		orbit(dYaw, dPitch) {
+			yaw += dYaw;
+			pitch = Math.min(MAX_PITCH, Math.max(MIN_PITCH, pitch + dPitch));
+			placeCamera();
+		},
+		zoom(factor) {
+			zoomLevel = Math.min(1, Math.max(MIN_ZOOM, zoomLevel * factor));
+			placeCamera();
+		},
+		resetView() {
+			[yaw, pitch, zoomLevel] = [0, DEFAULT_PITCH, 1];
+			placeCamera();
+		},
 		render(samples) {
-			followDice(samples);
 			samples.forEach((s, i) => {
 				const die = dice[i];
 				die.visible = s.visible;
