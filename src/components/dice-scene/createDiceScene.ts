@@ -21,16 +21,17 @@ import {
 } from "three";
 
 import { COLOURS } from "@constants/dice";
+import { FIT_RADIUS, frameDice } from "@utils/cameraFraming";
 import type { DieSample } from "@utils/playback";
 
 import { buildDieGeometry, buildNumberAtlas } from "./dieGeometry";
 
 const ARENA_RADIUS = 20;
 const DIE_RADIUS = 1.2;
-/** Everything inside this radius (cm) stays in frame: the arena plus the throwing positions. */
-const FIT_RADIUS = 31;
 const FOV = 34;
 const VIEW_DIRECTION = new Vector3(0, 1, 0.85).normalize();
+/** How quickly the camera eases toward its framing, per second. */
+const CAMERA_EASE = 3;
 
 /** A colour from a CSS custom property, so the palette stays in styles/colors.css. */
 function cssColour(name: string): Color {
@@ -107,20 +108,46 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 		return die;
 	});
 
+	// The camera eases between framings of the dice (see frameDice); `look` is in Three's y-up world.
+	const look = new Vector3();
+	const goalLook = new Vector3();
+	let radius = FIT_RADIUS;
+	let lastFrame = 0;
+
+	const placeCamera = () => {
+		// Fit a sphere of `radius` around the look-at point into whichever field of view is the narrower one.
+		const halfV = (FOV * Math.PI) / 360;
+		const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
+		camera.position
+			.copy(VIEW_DIRECTION)
+			.multiplyScalar(radius / Math.sin(Math.min(halfV, halfH)))
+			.add(look);
+		camera.lookAt(look);
+		camera.updateProjectionMatrix();
+	};
+
 	const resize = (width: number, height: number) => {
 		renderer.setSize(width, height, false);
 		camera.aspect = width / height;
-		// Fit a sphere around the arena into whichever field of view is the narrower one.
-		const halfV = (FOV * Math.PI) / 360;
-		const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
-		camera.position.copy(VIEW_DIRECTION).multiplyScalar(FIT_RADIUS / Math.sin(Math.min(halfV, halfH)));
-		camera.lookAt(0, 0, 0);
-		camera.updateProjectionMatrix();
+		placeCamera();
+	};
+
+	/** Ease toward the framing of the current poses (dt capped, so a stalled tab doesn't leap). */
+	const followDice = (samples: DieSample[]) => {
+		const now = performance.now();
+		const dt = Math.min((now - lastFrame) / 1000, 0.1);
+		lastFrame = now;
+		const goal = frameDice(samples);
+		const k = 1 - Math.exp(-CAMERA_EASE * dt);
+		look.lerp(goalLook.set(goal.center[0], goal.center[2], -goal.center[1]), k); // sim (x, y, z up) → world
+		radius += (goal.radius - radius) * k;
+		placeCamera();
 	};
 
 	return {
 		resize,
 		render(samples) {
+			followDice(samples);
 			samples.forEach((s, i) => {
 				const die = dice[i];
 				die.visible = s.visible;

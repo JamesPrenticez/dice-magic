@@ -87,6 +87,27 @@ it("looks down at the arena centre from a fixed angle", () => {
 	expect(scene.camera.position.x).toBe(0);
 });
 
+it("eases in on the winner, and back out to the whole arena for the next round", () => {
+	vi.useFakeTimers();
+	const scene = make();
+	scene.resize(400, 800);
+	const wide = scene.camera.position.length();
+	const hidden = sample({ visible: false });
+
+	for (let i = 0; i < 120; i++) {
+		vi.advanceTimersByTime(16);
+		scene.render([sample({ position: [10, 0, 1], state: "winner" }), hidden, hidden, hidden]);
+	}
+	expect(scene.camera.position.length()).toBeLessThan(wide / 2);
+
+	for (let i = 0; i < 240; i++) {
+		vi.advanceTimersByTime(16);
+		scene.render([hidden, hidden, hidden, hidden]);
+	}
+	expect(scene.camera.position.length()).toBeCloseTo(wide, 0);
+	vi.useRealTimers();
+});
+
 it("releases the renderer when disposed", () => {
 	make().dispose();
 	expect(renderer.dispose).toHaveBeenCalledOnce();
