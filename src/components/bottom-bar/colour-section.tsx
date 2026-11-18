@@ -3,6 +3,7 @@ import styled from "styled-components";
 import { COLOURS } from "@constants/dice";
 import { useBetStore } from "@stores/betStore";
 import type { Colour } from "@type/api";
+import { breakpoint } from "@utils/breakpoint";
 
 const Row = styled.div`
 	display: flex;
@@ -20,6 +21,11 @@ const Swatch = styled.button<{ $colour: Colour }>`
 	border-radius: 50%;
 	background: var(--color-dice-${p => p.$colour});
 	cursor: pointer;
+
+	@media ${breakpoint.mobileLandscape} {
+		min-width: 3.2rem;
+		min-height: 3.2rem;
+	}
 
 	&[aria-pressed="true"] {
 		border-color: var(--color-white);

@@ -9,6 +9,7 @@ const PlayButton = styled.button`
 	justify-content: center;
 	flex-shrink: 0;
 	grid-area: cta;
+	justify-self: center;
 	width: 11rem;
 	aspect-ratio: 1;
 	/* Taller than the bar: negative margins let the button overhang it without growing it. */
