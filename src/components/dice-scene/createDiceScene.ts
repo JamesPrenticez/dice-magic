@@ -26,7 +26,7 @@ import type { DieSample } from "@utils/playback";
 import { buildDieGeometry, buildNumberAtlas } from "./dieGeometry";
 
 const ARENA_RADIUS = 20;
-const DIE_RADIUS = 1.2;
+const DIE_RADIUS = 1.8;
 /** Everything inside this radius (cm) stays in frame: the arena plus the throwing positions. */
 const FIT_RADIUS = 31;
 const FOV = 34;
