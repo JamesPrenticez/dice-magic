@@ -36,7 +36,7 @@ test("a bet plays out on its own: the order is announced, the dice roll, results
 	await expect(page.getByText("Throwing order")).toBeVisible();
 	await expect(page.getByText("The dice are rolling…")).toBeVisible({ timeout: 15_000 });
 	await expect(page.getByRole("table", { name: "Scores" })).toBeVisible({ timeout: 30_000 });
-	await expect(page.getByText(/Winner: |No winner/)).toBeVisible();
+	await expect(page.getByRole("status")).toBeVisible();
 
 	// The round has been settled: the colour is still picked, so the next bet can go straight in.
 	await expect(page.getByRole("button", { name: "Bet", exact: true })).toBeEnabled();

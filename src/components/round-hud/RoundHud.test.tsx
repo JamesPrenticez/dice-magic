@@ -60,7 +60,7 @@ it("names the winner and shows the player's win with the scoreboard once the dic
 	useRoundStore.setState({ round: round(["red"]) });
 	render(<RoundHud />);
 
-	expect(screen.getByText("Winner: red")).toBeInTheDocument();
+	expect(screen.queryByText(/Winner/)).not.toBeInTheDocument();
 	expect(screen.getByRole("status")).toHaveTextContent("You won $7.60");
 	expect(screen.getByRole("table", { name: "Scores" })).toBeInTheDocument();
 	expect(screen.queryByText(/Your bet:/)).not.toBeInTheDocument();
@@ -71,7 +71,7 @@ it("shows a tie's winners together", () => {
 	useRoundStore.setState({ round: round(["red", "blue"], { payout: "3.80" }) });
 	render(<RoundHud />);
 
-	expect(screen.getByText("Winner: red & blue")).toBeInTheDocument();
+	expect(screen.queryByText(/Winner/)).not.toBeInTheDocument();
 	expect(screen.getByRole("status")).toHaveTextContent("You won $3.80");
 });
 

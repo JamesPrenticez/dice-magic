@@ -27,7 +27,7 @@ test("a winning bet takes the stake at once, then pays the book's payout when th
 	await expect(page.getByRole("button", { name: "Bet", exact: true })).toBeDisabled();
 
 	// Results: the forced winner, the scoreboard, and the payout paid into the balance.
-	await expect(page.getByText("Winner: red")).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByRole("status")).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByRole("status")).toHaveText("You won $3.80");
 	const scores = page.getByRole("table", { name: "Scores" });
 	await expect(scores.getByRole("row")).toHaveCount(5);
@@ -43,7 +43,7 @@ test("a losing bet pays nothing", async ({ page }) => {
 	const { round } = await placeBet(page, "purple");
 	expect(round).toMatchObject({ mode: "purple", payoutMultiplier: 0, active: false });
 
-	await expect(page.getByText("Winner: green")).toBeVisible({ timeout: 45_000 });
+	await expect(page.getByRole("status")).toBeVisible({ timeout: 45_000 });
 	await expect(page.getByRole("status")).toHaveText("No win");
 	await expect.poll(() => balance(page), { timeout: 15_000 }).toBeCloseTo(before - 1, 2);
 });
@@ -54,7 +54,7 @@ test("a second bet goes in once the first round has played out", async ({ page }
 	const before = await settledBalance(page);
 
 	await placeBet(page, "red");
-	await expect(page.getByText("Winner: red")).toBeVisible({ timeout: 45_000 });
+	await expect(page.getByRole("status")).toBeVisible({ timeout: 45_000 });
 	await expect(page.getByRole("button", { name: "Bet", exact: true })).toBeEnabled({ timeout: 15_000 });
 
 	await placeBet(page, "red");
@@ -74,7 +74,7 @@ test("reloading mid-round resumes the round and still pays it", async ({ page })
 
 	// The server still holds the unpaid win, so the replay starts again and the round is settled at its end.
 	await expect(page.getByText("Throwing order")).toBeVisible({ timeout: 15_000 });
-	await expect(page.getByText("Winner: red")).toBeVisible({ timeout: 45_000 });
+	await expect(page.getByRole("status")).toBeVisible({ timeout: 45_000 });
 	await expect(page.getByRole("status")).toHaveText("You won $3.80");
 	await expect.poll(() => balance(page), { timeout: 15_000 }).toBeCloseTo(before - 1 + 3.8, 2);
 });

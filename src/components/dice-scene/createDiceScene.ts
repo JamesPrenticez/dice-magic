@@ -29,6 +29,10 @@ const ARENA_RADIUS = 20;
 const DIE_RADIUS = 1.8;
 /** Everything inside this radius (cm) stays in frame: the arena plus the throwing positions. */
 const FIT_RADIUS = 31;
+/** How far (a fraction of the screen height) a portrait view lifts the arena. */
+const PORTRAIT_LIFT = 0.06;
+/** Portrait also zooms in so the arena runs edge to edge: the arena is 20 of FIT_RADIUS 31, so 0.85 of the default lands on the screen edge. */
+const PORTRAIT_ZOOM = 0.85;
 const FOV = 34;
 /** The default view: from the front, this far above the horizon (rad). */
 const DEFAULT_PITCH = 0.774;
@@ -132,7 +136,9 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 		const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
 		camera.position
 			.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
-			.multiplyScalar((zoomLevel * FIT_RADIUS) / Math.sin(Math.min(halfV, halfH)));
+			.multiplyScalar(
+				(zoomLevel * (camera.aspect < 1 ? PORTRAIT_ZOOM : 1) * FIT_RADIUS) / Math.sin(Math.min(halfV, halfH))
+			);
 		camera.lookAt(0, 0, 0);
 		camera.updateProjectionMatrix();
 	};
@@ -142,6 +148,9 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 	const resize = (width: number, height: number) => {
 		renderer.setSize(width, height, false);
 		camera.aspect = width / height;
+		// Portrait: slide the picture up a little (the bottom bar is taller than the top HUD) so the arena looks centred.
+		if (camera.aspect < 1) camera.setViewOffset(width, height, 0, height * PORTRAIT_LIFT, width, height);
+		else camera.clearViewOffset();
 		placeCamera();
 	};
 
