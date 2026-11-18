@@ -16,7 +16,7 @@ export interface Book {
 }
 
 interface Mode {
-	text: string;
+	text: Buffer;
 	/** Start offset of each book's line in `text`, indexed by sim id. */
 	starts: number[];
 	ends: number[];
@@ -26,6 +26,7 @@ interface Mode {
 	multipliers: number[];
 }
 
+// ponytail: one resident mode, ~0.3 s reload when the colour changes; keep more modes if memory allows.
 const modes = new Map<string, Mode>();
 
 function loadMode(dir: string, name: string): Mode {
@@ -35,7 +36,7 @@ function loadMode(dir: string, name: string): Mode {
 	const entry = index.modes.find(m => m.name === name);
 	if (!entry) throw new Error(`No bet mode "${name}" in ${dir}/index.json`);
 
-	const text = zstdDecompressSync(readFileSync(join(dir, entry.events))).toString("utf8");
+	const text = zstdDecompressSync(readFileSync(join(dir, entry.events)));
 	const starts: number[] = [];
 	const ends: number[] = [];
 	for (let at = 0; at < text.length;) {
@@ -64,7 +65,7 @@ function loadMode(dir: string, name: string): Mode {
 	return { text, starts, ends, ids, cumulative, multipliers };
 }
 
-const bookAt = (m: Mode, i: number): Book => JSON.parse(m.text.slice(m.starts[i], m.ends[i])) as Book;
+const bookAt = (m: Mode, i: number): Book => JSON.parse(m.text.toString("utf8", m.starts[i], m.ends[i])) as Book;
 
 /**
  * Picks a book from `mode` at random, in proportion to its weight. With `accept`, keeps drawing until a book passes it
@@ -72,7 +73,10 @@ const bookAt = (m: Mode, i: number): Book => JSON.parse(m.text.slice(m.starts[i]
  */
 export function pickBook(dir: string, mode: string, accept?: (book: Book) => boolean, attempts = 500): Book {
 	let m = modes.get(mode);
-	if (!m) modes.set(mode, (m = loadMode(dir, mode)));
+	if (!m) {
+		modes.clear();
+		modes.set(mode, (m = loadMode(dir, mode)));
+	}
 	const total = m.cumulative[m.cumulative.length - 1];
 	let book!: Book;
 	for (let i = 0; i < (accept ? attempts : 1); i++) {
