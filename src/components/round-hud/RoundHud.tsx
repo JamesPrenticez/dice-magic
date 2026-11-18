@@ -28,6 +28,16 @@ const Hud = styled.div`
 	pointer-events: none;
 	user-select: none;
 
+	@media ${breakpoint.mobileLandscape} {
+		top: var(--spacing-sm);
+		left: var(--spacing-md);
+		transform: none;
+		width: 30vw;
+		align-items: flex-start;
+		gap: var(--spacing-xs);
+		text-align: left;
+	}
+
 	@media ${breakpoint.tablet} {
 		top: var(--spacing-xl);
 	}
@@ -38,7 +48,11 @@ const Heading = styled.div`
 	align-items: baseline;
 	justify-content: center;
 	gap: var(--spacing-md);
-	font: var(--font-display-md);
+	font: var(--font-display-sm);
+
+	@media ${breakpoint.tablet} {
+		font: var(--font-display-md);
+	}
 `;
 
 const Chips = styled.ol`
@@ -47,20 +61,32 @@ const Chips = styled.ol`
 	margin: 0;
 	padding: 0;
 	list-style: none;
-	font: var(--font-text-sm);
+	font: var(--font-text-xs);
+
+	@media ${breakpoint.tablet} {
+		font: var(--font-text-sm);
+	}
 `;
 
 const Line = styled.div`
 	padding: var(--spacing-xs) var(--spacing-md);
 	border-radius: 999px;
 	background: color-mix(in srgb, var(--color-black) 60%, transparent);
-	font: var(--font-text-sm);
+	font: var(--font-text-xs);
+
+	@media ${breakpoint.tablet} {
+		font: var(--font-text-sm);
+	}
 `;
 
 /* $win tints the banner: the primary colour for a win, the negative colour for a loss. */
 const Banner = styled(Line)<{ $win: boolean }>`
 	border: var(--border-thickness) solid ${p => (p.$win ? "var(--color-primary)" : "var(--color-negative)")};
-	font: var(--font-display-sm);
+	font: var(--font-display-xs);
+
+	@media ${breakpoint.tablet} {
+		font: var(--font-display-sm);
+	}
 `;
 
 /**

@@ -1,6 +1,7 @@
 import styled from "styled-components";
 
 import type { DiceRound } from "@type/api";
+import { breakpoint } from "@utils/breakpoint";
 
 import { Dot } from "./Dot";
 
@@ -10,17 +11,28 @@ const Table = styled.table`
 	padding: var(--spacing-xs) var(--spacing-md);
 	border-radius: 1rem;
 	background: color-mix(in srgb, var(--color-black) 70%, transparent);
-	font: var(--font-text-sm);
+	font: var(--font-text-xxs);
 	font-variant-numeric: tabular-nums;
+
+	@media ${breakpoint.tablet} {
+		font: var(--font-text-sm);
+	}
 
 	th {
 		color: var(--color-primary-accent);
 		font-weight: normal;
-		padding: 0 var(--spacing-sm);
+		padding: 0 var(--spacing-xs);
 	}
 
 	td {
-		padding: 0 var(--spacing-sm);
+		padding: 0 var(--spacing-xs);
+	}
+
+	@media ${breakpoint.tablet} {
+		th,
+		td {
+			padding: 0 var(--spacing-sm);
+		}
 	}
 
 	td:first-child {
