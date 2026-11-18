@@ -12,9 +12,14 @@ const Chip = styled(BetInput)`
 	height: auto;
 	grid-area: bet;
 
-	/* Full-width on a stacked portrait row; capped once the bar goes inline. */
+	/* Full-width on a stacked portrait row; a fixed width once the bar goes inline, so the value text changing
+	   ($1.00 → $2.00) can't resize the panel and shift its neighbours. */
+	/* && beats BetInput's own [data-full-width] rule (width: 100%; flex: 1). */
 	@media ${breakpoint.landscape}, ${breakpoint.tablet} {
-		max-width: 20rem;
+		&& {
+			width: 20rem;
+			flex: none;
+		}
 	}
 `;
 
