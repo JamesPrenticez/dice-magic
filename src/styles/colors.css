@@ -16,6 +16,9 @@
 	/* The dark playing surface of the dice arena. */
 	--color-arena: #0f141a;
 
+	/* The dev-only debug toggle. */
+	--color-debug: #32ff32;
+
 	/* The four dice. */
 	--color-dice-red: #e53935;
 	--color-dice-green: #43a047;
