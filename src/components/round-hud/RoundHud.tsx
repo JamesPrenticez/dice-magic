@@ -55,6 +55,11 @@ const Heading = styled.div`
 	}
 `;
 
+/* Colour names read capitalised; the text itself stays as the server sent it. */
+const Cap = styled.span`
+	text-transform: capitalize;
+`;
+
 const Chips = styled.ol`
 	display: flex;
 	gap: var(--spacing-xs);
@@ -118,14 +123,14 @@ export function RoundHud() {
 				{!round && !betting && "Pick a colour and place your bet"}
 				{stage === "announcing" && "Throwing order"}
 				{stage === "playing" && "The dice are rolling…"}
-				{stage === "results" && (winners.length ? `Winner: ${winners.join(" & ")}` : "No winner")}
+				{stage === "results" && (winners.length ? <Cap>{`Winner: ${winners.join(" & ")}`}</Cap> : "No winner")}
 			</Heading>
 
 			{round && stage === "announcing" && (
 				<Chips aria-label="Throwing order">
 					{round.dice.order.map(colour => (
 						<li key={colour}>
-							<Dot $colour={colour} /> {colour}
+							<Dot $colour={colour} /> <Cap>{colour}</Cap>
 						</li>
 					))}
 				</Chips>
@@ -133,12 +138,12 @@ export function RoundHud() {
 
 			{betting && sharedBet && (
 				<Line>
-					Your bet: {money(sharedBet.stake)} on <Dot $colour={sharedBet.colour} /> {sharedBet.colour}
+					Your bet: {money(sharedBet.stake)} on <Dot $colour={sharedBet.colour} /> <Cap>{sharedBet.colour}</Cap>
 				</Line>
 			)}
 			{round?.colour && round.stake && stage !== "results" && (
 				<Line>
-					Your bet: {money(round.stake)} on <Dot $colour={round.colour} /> {round.colour}
+					Your bet: {money(round.stake)} on <Dot $colour={round.colour} /> <Cap>{round.colour}</Cap>
 				</Line>
 			)}
 			{round && !round.colour && stage !== "results" && <Line>You are watching this round</Line>}

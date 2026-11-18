@@ -36,8 +36,20 @@ const Table = styled.table`
 	}
 
 	td:first-child {
+		position: relative;
 		text-align: left;
+		text-transform: capitalize;
 	}
+`;
+
+/* Out of the flow so every colour dot lines up, winner or not. */
+const Star = styled.span`
+	position: absolute;
+	top: 50%;
+	right: 100%;
+	transform: translateY(-50%);
+	font-size: 1.6em;
+	line-height: 1;
 `;
 
 const Row = styled.tr<{ $winner: boolean; $out: boolean }>`
@@ -52,6 +64,8 @@ const Row = styled.tr<{ $winner: boolean; $out: boolean }>`
  * (the exact score is what decided the winner).
  */
 export function Scoreboard({ outcome }: { outcome: Pick<DiceRound, "dice" | "winners"> }) {
+	// Winner to loser; eliminated dice last.
+	const ranked = [...outcome.dice].sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity));
 	return (
 		<Table aria-label="Scores">
 			<thead>
@@ -63,13 +77,13 @@ export function Scoreboard({ outcome }: { outcome: Pick<DiceRound, "dice" | "win
 				</tr>
 			</thead>
 			<tbody>
-				{outcome.dice.map(die => {
+				{ranked.map(die => {
 					const winner = outcome.winners.includes(die.colour);
 					return (
 						<Row key={die.colour} $winner={winner} $out={die.eliminated}>
 							<td>
+								{winner && <Star aria-hidden>★</Star>}
 								<Dot $colour={die.colour} /> {die.colour}
-								{winner && " ★"}
 							</td>
 							<td>{die.face}</td>
 							<td>{die.distance.toFixed(2)} cm</td>

@@ -98,5 +98,5 @@ it("shows an eliminated die as out in the scoreboard", () => {
 	render(<RoundHud />);
 
 	const rows = within(screen.getByRole("table", { name: "Scores" })).getAllByRole("row");
-	expect(within(rows[1]).getByText("out")).toBeInTheDocument(); // red is the first die
+	expect(within(rows[4]).getByText("out")).toBeInTheDocument(); // the eliminated die sorts last
 });
