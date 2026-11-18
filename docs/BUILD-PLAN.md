@@ -189,6 +189,25 @@ flag on each side (README "Game modes"). Multiplayer was last implemented in the
 - **Left.** Run `e2e:multi` and `e2e:staging` on Firefox, Safari and the mobile projects; multiplayer RTP is accepted
   as it is (see Risks); `docs/ARCHITECTURE.md` still describes single player only.
 
+## Backlog — Stake Engine launch prep (single player only)
+
+Multiplayer runs on our own RGS and stays off Stake. Not started; in order. Check every Stake-side detail against
+Stake Engine's current docs, since none of it is confirmed from this repo.
+
+1. **Confirm the RGS details** listed under Phase C against Stake's real RGS or docs: the `round` field names, the
+   error body, and whether `payoutMultiplier` is decimal or the book's integer. Everything below depends on this.
+2. **Launch params.** Stake loads the front end in an iframe with `sessionID`, `rgs_url`, `lang` and `currency`. The
+   client reads `sessionID` and `rgs_url`; check it also handles `lang` and `currency`, and that all API calls go to
+   `rgs_url` rather than our own server.
+3. **Stake-only bundle.** Build with `VITE_GAME_MODE=single`, no mode toggle, and drop the HMAC `/api/session`
+   leftovers and the multiplayer code. Stake serves static files only, so no backend ships.
+4. **Math package check.** `math/games/dice_magic/library/publish_files/` (`index.json`, books, lookup tables,
+   `config.json` hashes) against Stake's expected format, validator and per-mode RTP, plus their size limits (~75 MB now).
+5. **Upload and test** the math files and the front-end build in Stake's portal and test environment.
+6. **Remaining checks.** e2e on Firefox, Safari and the mobile projects; a manual browser pass of the full flow; Stake's
+   rules on RTP, assets, game-ID naming and compliance.
+7. **Submit** for Stake's review and approval.
+
 ## Superseded
 
 Original Phase 3 (shared round loop + websocket), Phase 4 (WS client and stores) and Phase 6 (`pnpm simulate`
