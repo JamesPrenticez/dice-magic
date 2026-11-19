@@ -1,13 +1,12 @@
 import { Howl, Howler } from "howler";
 
+import background from "@assets/audio/background.mp3";
 import fail from "@assets/audio/fail.mp3";
 import play from "@assets/audio/play.mp3";
 import win from "@assets/audio/win.mp3";
 
-// Looping background tracks, by name. Empty in the template: add
-// `import theme from "@assets/audio/theme.mp3"` and `{ theme }` here, then
-// `playMusic(MUSIC.theme)` from AudioSync.
-export const MUSIC: Record<string, string> = {};
+// Looping background tracks, by name; start one with `playMusic(MUSIC.x)` from AudioSync.
+export const MUSIC: Record<string, string> = { background };
 export const SFX = { fail, play, win };
 
 const howls = new Map<string, Howl>();

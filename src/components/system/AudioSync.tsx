@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { useAudioStore } from "@stores/audioStore";
 import { useRoundStore } from "@stores/roundStore";
 import { betResult } from "@utils/playback";
-import { playSfx, setMasterVolume, setMuted, SFX } from "@utils/sound";
+import { MUSIC, playMusic, playSfx, setMasterVolume, setMuted, SFX } from "@utils/sound";
 
 /**
  * Headless: applies the player's mute/volume and turns the round's presentation into sound. Like `StoreSync`,
@@ -16,6 +16,8 @@ export function AudioSync({ playing, resultOpen }: { playing: boolean; resultOpe
 
 	useEffect(() => setMuted(muted), [muted]);
 	useEffect(() => setMasterVolume(masterVolume), [masterVolume]);
+
+	useEffect(() => playMusic(MUSIC.background), []);
 
 	useEffect(() => {
 		if (playing) playSfx(SFX.play);
