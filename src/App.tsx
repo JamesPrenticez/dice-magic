@@ -3,7 +3,7 @@ import { Application, extend } from "@pixi/react";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import styled from "styled-components";
 
-import gameplayBg from "@assets/images/gameplay-bg.png";
+import gameplayBg from "@assets/images/gameplay-bg.webp";
 import gameplayBgMobile from "@assets/images/gameplay-bg-mobile.webp";
 import { BottomBar } from "@components/bottom-bar";
 import { DebugDock } from "@components/debug-dock";
