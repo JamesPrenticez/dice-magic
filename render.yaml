@@ -16,6 +16,8 @@ services:
         value: 24
       - key: NODE_ENV
         value: production
+      - key: APP_ENV
+        value: staging # enables the /api/debug/* controls; remove for the public deploy
       - key: SERVER_MODE
         value: single # keep equal to the client's VITE_GAME_MODE
       - key: OPERATOR_SECRET
