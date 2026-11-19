@@ -4,6 +4,7 @@ import { Container, Graphics, Sprite, Text } from "pixi.js";
 import styled from "styled-components";
 
 import gameplayBg from "@assets/images/gameplay-bg.png";
+import gameplayBgMobile from "@assets/images/gameplay-bg-mobile.webp";
 import { BottomBar } from "@components/bottom-bar";
 import { DebugDock } from "@components/debug-dock";
 import { DiceScene } from "@components/dice-scene";
@@ -18,13 +19,19 @@ import { DEBUG, MODE_TOGGLE } from "@constants/config";
 import { useGameBootstrap } from "@hooks/useGameBootstrap";
 import { useRoundStage } from "@hooks/useRoundStage";
 import { type GamePhase, useGameStore } from "@stores/gameStore";
+import { breakpoint } from "@utils/breakpoint";
 
-const Root = styled.div`
+const Root = styled.div<{ $game: boolean }>`
 	position: relative;
 	width: 100vw;
 	height: 100vh;
 	overflow: hidden;
 	background: center / cover no-repeat;
+	${p => p.$game && `background-image: url(${gameplayBgMobile});`}
+
+	@media ${breakpoint.tablet} {
+		${p => p.$game && `background-image: url(${gameplayBg});`}
+	}
 `;
 
 const Canvas = styled(Application)`
@@ -57,7 +64,7 @@ export function App() {
 	const scenes: Record<GamePhase, ReactNode> = { loading: null, tutorial: null, game: null };
 
 	return (
-		<Root style={phase === "game" ? { backgroundImage: `url(${gameplayBg})` } : undefined}>
+		<Root $game={phase === "game"}>
 			<Canvas backgroundAlpha={0} resizeTo={window} resolution={window.devicePixelRatio} autoDensity onInit={onInit}>
 				<SceneManager activeKey={phase} scenes={scenes} />
 			</Canvas>

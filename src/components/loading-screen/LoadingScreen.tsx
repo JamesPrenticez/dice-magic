@@ -1,6 +1,7 @@
 import styled, { keyframes } from "styled-components";
 
 import loadingBg from "@assets/images/loading-bg.png";
+import loadingBgMobile from "@assets/images/loading-bg-mobile.webp";
 import titleImg from "@assets/images/title.png";
 import { GAME_TITLE } from "@constants/config";
 import { breakpoint } from "@utils/breakpoint";
@@ -23,8 +24,12 @@ const Screen = styled.div`
 	align-items: center;
 	justify-content: center;
 	overflow: hidden;
-	background: var(--color-black) url(${loadingBg}) center / cover no-repeat;
+	background: var(--color-black) url(${loadingBgMobile}) center / cover no-repeat;
 	user-select: none;
+
+	@media ${breakpoint.tablet} {
+		background-image: url(${loadingBg});
+	}
 `;
 
 const Title = styled.img`
