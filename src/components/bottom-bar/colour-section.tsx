@@ -1,14 +1,38 @@
 import styled, { keyframes } from "styled-components";
 
+import gloveImg from "@assets/gloves/glove-point-down.webp";
 import { COLOURS } from "@constants/dice";
 import { useBetStore } from "@stores/betStore";
 import type { Colour } from "@type/api";
 import { breakpoint } from "@utils/breakpoint";
 
-const bounce = keyframes`
-	50% {
-		transform: translate(-50%, -0.5rem);
+const CYCLE_STEP_S = 0.9;
+
+/** Each glove shows for its quarter of the cycle (delayed per swatch), bobbing as it hovers. */
+const hover = keyframes`
+	0%, 25%, 100% {
+		opacity: 0;
+		translate: -50% 0;
 	}
+	5%, 20% {
+		opacity: 1;
+	}
+	12% {
+		translate: -50% 0.5rem;
+	}
+`;
+
+const Glove = styled.img<{ $index: number }>`
+	position: absolute;
+	top: 35%;
+	left: 80%;
+	width: 3.2rem;
+	opacity: 0;
+	rotate: 135deg;
+	z-index: 1;
+	pointer-events: none;
+	animation: ${hover} ${CYCLE_STEP_S * COLOURS.length}s linear infinite;
+	animation-delay: ${p => p.$index * CYCLE_STEP_S}s;
 `;
 
 /** Points at the swatches until a colour is picked. */
@@ -16,14 +40,13 @@ const Hint = styled.span`
 	position: absolute;
 	bottom: 100%;
 	left: 50%;
-	margin-bottom: 0.4rem;
+	margin-bottom: var(--spacing-sm);
 	white-space: nowrap;
 	color: var(--color-primary);
 	font: var(--font-display-xxs);
 	text-transform: uppercase;
 	transform: translateX(-50%);
 	pointer-events: none;
-	animation: ${bounce} 0.8s ease-in-out infinite;
 `;
 
 const Row = styled.div<{ $hint: boolean }>`
@@ -47,6 +70,7 @@ const Row = styled.div<{ $hint: boolean }>`
 `;
 
 const Swatch = styled.button<{ $colour: Colour }>`
+	position: relative;
 	flex: 1 1 0;
 	align-self: center;
 	min-width: 0;
@@ -86,10 +110,12 @@ export const ColourSection = ({ disabled }: ColourSectionProps) => {
 	const picked = useBetStore(s => s.colour);
 	const setColour = useBetStore(s => s.setColour);
 
+	const hint = !picked && !disabled;
+
 	return (
-		<Row $hint={!picked && !disabled} role="group" aria-label="Pick a colour">
-			{!picked && !disabled && <Hint aria-hidden="true">Pick a colour ▼</Hint>}
-			{COLOURS.map(colour => (
+		<Row $hint={hint} role="group" aria-label="Pick a colour">
+			{hint && <Hint aria-hidden="true">Pick a colour</Hint>}
+			{COLOURS.map((colour, i) => (
 				<Swatch
 					key={colour}
 					type="button"
@@ -98,7 +124,9 @@ export const ColourSection = ({ disabled }: ColourSectionProps) => {
 					aria-pressed={picked === colour}
 					disabled={disabled}
 					onClick={() => setColour(colour)}
-				/>
+				>
+					{hint && <Glove src={gloveImg} alt="" $index={i} />}
+				</Swatch>
 			))}
 		</Row>
 	);
