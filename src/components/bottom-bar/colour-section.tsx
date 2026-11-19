@@ -38,6 +38,12 @@ const Row = styled.div<{ $hint: boolean }>`
 	grid-area: colours;
 	gap: var(--spacing-md);
 	pointer-events: auto;
+
+	/* Inside the flex panel the row is content-sized, so swatches can't flex from 0 (see Swatch). */
+	@media ${breakpoint.tablet} {
+		margin-top: 0;
+		padding: var(--spacing-xs);
+	}
 `;
 
 const Swatch = styled.button<{ $colour: Colour }>`
@@ -54,6 +60,10 @@ const Swatch = styled.button<{ $colour: Colour }>`
 
 	@media ${breakpoint.mobileLandscape} {
 		max-width: 3.2rem;
+	}
+
+	@media ${breakpoint.tablet} {
+		flex: 0 0 4.4rem;
 	}
 
 	&[aria-pressed="true"] {
