@@ -6,12 +6,17 @@
 import type { Colour, Round } from "@type/api";
 
 /** A round plus when (local ms) its replay started. */
-export type PlayedRound = Round & { startedAt: number };
+export type PlayedRound = Round & { startedAt: number; announceMs?: number };
 
 export type Stage = "announcing" | "playing" | "results";
 
 /** The throwing order is announced for this long before the first die moves. */
 export const ANNOUNCE_MS = 2000;
+
+/** A solo bet has nobody to sync with, so the announcement is brief: the dice start rolling almost at once. */
+export const SOLO_ANNOUNCE_MS = 700;
+
+const announceOf = (round: PlayedRound): number => round.announceMs ?? ANNOUNCE_MS;
 
 export type DieState = "normal" | "winner" | "eliminated";
 
@@ -57,7 +62,7 @@ export function interpolateFrames(frames: number[][][], hz: number, seconds: num
 
 /** Seconds since the dice started moving; negative during the announcement. */
 export function playbackSeconds(round: PlayedRound, nowMs: number): number {
-	return (nowMs - round.startedAt - ANNOUNCE_MS) / 1000;
+	return (nowMs - round.startedAt - announceOf(round)) / 1000;
 }
 
 /** Where the replay is: announcing the throwing order, dice in motion, or finished. */
@@ -67,7 +72,7 @@ export function stageOf(round: PlayedRound, nowMs: number): Stage {
 }
 
 /** Local ms at which the replay ends and the round can be settled. */
-export const endsAt = (round: PlayedRound): number => round.startedAt + ANNOUNCE_MS + round.dice.duration * 1000;
+export const endsAt = (round: PlayedRound): number => round.startedAt + announceOf(round) + round.dice.duration * 1000;
 
 /** How the player's bet came out: a win, a loss, or a refund when every die was eliminated; null for a spectator. */
 export function betResult({ colour, dice }: Pick<Round, "colour" | "dice">): "won" | "lost" | "refunded" | null {

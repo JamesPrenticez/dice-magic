@@ -9,6 +9,7 @@ import { toWireStart, useBetStore } from "@stores/betStore";
 import { useRoundStore } from "@stores/roundStore";
 import { useSharedRoundStore } from "@stores/sharedRoundStore";
 import type { RoundMessage } from "@type/multiplayer";
+import { SOLO_ANNOUNCE_MS } from "@utils/playback";
 import { toReplay } from "@utils/sharedRound";
 
 export async function syncBalance() {
@@ -27,7 +28,7 @@ export async function placeBet(): Promise<void> {
 	if (!start || (round && !finished)) return;
 	const { balance, currency, round: dealt, bet } = await sendBet(start);
 	useBalanceStore.getState().setBalance(balance, currency);
-	if (dealt) useRoundStore.getState().startRound(dealt); // single: the round comes back with the bet
+	if (dealt) useRoundStore.getState().startRound(dealt, Date.now(), SOLO_ANNOUNCE_MS); // single: the round comes back with the bet
 	if (bet) useSharedRoundStore.getState().setBet(bet); // multi: the shared round arrives by push
 }
 

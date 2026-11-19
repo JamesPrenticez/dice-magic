@@ -12,7 +12,7 @@ interface RoundStore {
 	/** The replay is over and the server has paid the round, so the next bet may go in. */
 	finished: boolean;
 	/** Start replaying a round the server dealt. */
-	startRound: (round: Round, startedAt?: number) => void;
+	startRound: (round: Round, startedAt?: number, announceMs?: number) => void;
 	/** The replay ended and the server settled the round. */
 	finishRound: () => void;
 	/** Fill in fields that arrive after the replay started (a shared round's payout once it settles). */
@@ -23,7 +23,8 @@ interface RoundStore {
 export const useRoundStore = create<RoundStore>(set => ({
 	round: null,
 	finished: false,
-	startRound: (round, startedAt = Date.now()) => set({ round: { ...round, startedAt }, finished: false }),
+	startRound: (round, startedAt = Date.now(), announceMs) =>
+		set({ round: { ...round, startedAt, announceMs }, finished: false }),
 	finishRound: () => set({ finished: true }),
 	patchRound: patch => set(s => (s.round ? { round: { ...s.round, ...patch } } : s)),
 	clearRound: () => set({ round: null, finished: false })
