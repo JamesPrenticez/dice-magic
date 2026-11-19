@@ -3,6 +3,7 @@ import { Application, extend } from "@pixi/react";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import styled from "styled-components";
 
+import gameplayBg from "@assets/images/gameplay-bg.png";
 import { BottomBar } from "@components/bottom-bar";
 import { DebugDock } from "@components/debug-dock";
 import { DiceScene } from "@components/dice-scene";
@@ -23,6 +24,7 @@ const Root = styled.div`
 	width: 100vw;
 	height: 100vh;
 	overflow: hidden;
+	background: center / cover no-repeat;
 `;
 
 const Canvas = styled(Application)`
@@ -55,8 +57,8 @@ export function App() {
 	const scenes: Record<GamePhase, ReactNode> = { loading: null, tutorial: null, game: null };
 
 	return (
-		<Root>
-			<Canvas background={0x000000} resizeTo={window} resolution={window.devicePixelRatio} autoDensity onInit={onInit}>
+		<Root style={phase === "game" ? { backgroundImage: `url(${gameplayBg})` } : undefined}>
+			<Canvas backgroundAlpha={0} resizeTo={window} resolution={window.devicePixelRatio} autoDensity onInit={onInit}>
 				<SceneManager activeKey={phase} scenes={scenes} />
 			</Canvas>
 

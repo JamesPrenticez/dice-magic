@@ -8,7 +8,7 @@ import { LoadingScreen } from "./LoadingScreen";
 it("shows the title, a progress bar and a starting progress of 0%", () => {
 	render(<LoadingScreen progress={0} />);
 
-	expect(screen.getByRole("heading", { name: GAME_TITLE })).toBeInTheDocument();
+	expect(screen.getByRole("img", { name: GAME_TITLE })).toBeInTheDocument();
 	expect(screen.getByRole("progressbar", { name: "Loading" })).toBeInTheDocument();
 	expect(screen.getByText("0%")).toBeInTheDocument();
 });

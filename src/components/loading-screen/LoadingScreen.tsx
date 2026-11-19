@@ -1,5 +1,7 @@
 import styled, { keyframes } from "styled-components";
 
+import loadingBg from "@assets/images/loading-bg.png";
+import titleImg from "@assets/images/title.png";
 import { GAME_TITLE } from "@constants/config";
 import { breakpoint } from "@utils/breakpoint";
 
@@ -21,22 +23,15 @@ const Screen = styled.div`
 	align-items: center;
 	justify-content: center;
 	overflow: hidden;
-	background: var(--color-black);
+	background: var(--color-black) url(${loadingBg}) center / cover no-repeat;
 	user-select: none;
 `;
 
-/* Stand-in for the game's logo art: swap this for an <img> once there is one. */
-const Title = styled.h1`
+const Title = styled.img`
 	position: relative;
+	width: min(80%, 40rem);
 	margin: 0 0 var(--spacing-xl);
-	font: var(--font-display-xxxl);
-	color: var(--color-primary);
-	text-align: center;
 	animation: ${bob} 3s ease-in-out infinite;
-
-	@media ${breakpoint.tablet} {
-		font: var(--font-display-xxxxl);
-	}
 
 	@media (prefers-reduced-motion: reduce) {
 		animation: none;
@@ -87,7 +82,7 @@ export function LoadingScreen({ progress }: { progress: number }) {
 
 	return (
 		<Screen>
-			<Title>{GAME_TITLE}</Title>
+			<Title src={titleImg} alt={GAME_TITLE} />
 
 			<Bar role="progressbar" aria-label="Loading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
 				<Fill style={{ width: `${pct}%` }} />
