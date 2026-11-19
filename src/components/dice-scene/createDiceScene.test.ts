@@ -9,6 +9,9 @@ import { createDiceScene } from "./createDiceScene";
 const renderer = vi.hoisted(() => ({ setPixelRatio: vi.fn(), setSize: vi.fn(), render: vi.fn(), dispose: vi.fn() }));
 vi.mock("three", async importOriginal => ({
 	...(await importOriginal<typeof import("three")>()),
+	PMREMGenerator: class {
+		fromScene = () => ({ texture: null });
+	},
 	WebGLRenderer: class {
 		shadowMap = {};
 		setPixelRatio = renderer.setPixelRatio;

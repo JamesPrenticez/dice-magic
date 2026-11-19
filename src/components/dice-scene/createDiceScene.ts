@@ -14,11 +14,13 @@ import {
 	MeshStandardMaterial,
 	PCFShadowMap,
 	PerspectiveCamera,
+	PMREMGenerator,
 	RingGeometry,
 	Scene,
 	Vector3,
 	WebGLRenderer
 } from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 import { COLOURS } from "@constants/dice";
 import type { DieSample } from "@utils/playback";
@@ -68,13 +70,12 @@ export interface DiceScene {
 }
 
 export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
-	const renderer = new WebGLRenderer({ canvas, antialias: true });
+	const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
 	renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 	renderer.shadowMap.enabled = true;
 	renderer.shadowMap.type = PCFShadowMap;
 
 	const scene = new Scene();
-	scene.background = cssColour("--color-black");
 	const camera = new PerspectiveCamera(FOV, 1, 1, 400);
 
 	scene.add(new AmbientLight(0xffffff, 0.9));
@@ -91,20 +92,30 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 	world.rotation.x = -Math.PI / 2;
 	scene.add(world);
 
-	const gold = cssColour("--color-primary");
+	// Only the table gets reflections (not scene.environment), so the dice keep their look.
+	const envMap = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+	// The primary gold, desaturated and darkened: a metal reflecting a bright room reads far yellower than its base colour.
+	const gold = cssColour("--color-primary").offsetHSL(0, -0.25, -0.08);
+	const goldMaterial = new MeshStandardMaterial({
+		color: gold,
+		roughness: 0.22,
+		metalness: 0.9,
+		envMap,
+		envMapIntensity: 1
+	});
 	const floor = new Mesh(
 		new CylinderGeometry(ARENA_RADIUS, ARENA_RADIUS, 1, 96).rotateX(Math.PI / 2).translate(0, 0, -0.5),
-		new MeshStandardMaterial({ color: cssColour("--color-arena"), roughness: 0.4, metalness: 0.2 })
+		new MeshStandardMaterial({
+			color: cssColour("--color-arena"),
+			roughness: 0.3,
+			metalness: 0.1,
+			envMap,
+			envMapIntensity: 0.2
+		})
 	);
 	floor.receiveShadow = true;
-	const rim = new Mesh(
-		new RingGeometry(ARENA_RADIUS - 0.5, ARENA_RADIUS, 96).translate(0, 0, 0.02),
-		new MeshStandardMaterial({ color: gold, roughness: 0.3, metalness: 0.8 })
-	);
-	const centreRing = new Mesh(
-		new RingGeometry(1.4, 1.8, 48).translate(0, 0, 0.02),
-		new MeshStandardMaterial({ color: gold, roughness: 0.3, metalness: 0.8 })
-	);
+	const rim = new Mesh(new RingGeometry(ARENA_RADIUS - 0.5, ARENA_RADIUS, 96).translate(0, 0, 0.02), goldMaterial);
+	const centreRing = new Mesh(new RingGeometry(1.4, 1.8, 48).translate(0, 0, 0.02), goldMaterial);
 	const centreDot = new Mesh(new CircleGeometry(0.5, 32).translate(0, 0, 0.02), centreRing.material);
 	world.add(floor, rim, centreRing, centreDot);
 
