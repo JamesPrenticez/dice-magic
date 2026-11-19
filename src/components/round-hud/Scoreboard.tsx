@@ -20,7 +20,7 @@ const Table = styled.table`
 
 	th {
 		color: var(--color-primary-accent);
-		font-weight: normal;
+		font-weight: 700;
 		padding: 0 var(--spacing-xs);
 	}
 
@@ -54,7 +54,7 @@ const Star = styled.span`
 
 const Row = styled.tr<{ $winner: boolean; $out: boolean }>`
 	color: ${p => (p.$winner ? "var(--color-primary)" : "var(--color-white)")};
-	font-weight: ${p => (p.$winner ? "bold" : "normal")};
+	font-weight: 700;
 	opacity: ${p => (p.$out ? 0.5 : 1)};
 `;
 
