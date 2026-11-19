@@ -13,7 +13,6 @@ import { ColourSection } from "./colour-section";
 import { MasterVolume } from "./master-volume";
 import { MenuSection } from "./menu-section";
 import { AutoplaySection, TurboSection } from "./play-mode-section";
-import { TotalBet } from "./total-bet";
 
 const Container = styled.div`
 	position: fixed;
@@ -139,7 +138,7 @@ const Bar = styled.div`
 	grid-template-areas:
 		"menu audio cta autoplay turbo"
 		"colours colours colours colours colours"
-		"balance balance bet total total";
+		"balance balance bet bet bet";
 	align-items: center;
 	gap: var(--spacing-sm);
 	padding: var(--spacing-sm) var(--spacing-md);
@@ -151,7 +150,7 @@ const Bar = styled.div`
 			"menu audio cta autoplay turbo"
 			"colours colours colours colours colours"
 			"bet bet bet bet bet"
-			"balance balance . total total";
+			"balance balance balance balance balance";
 	}
 
 	@media ${breakpoint.landscapeOrTablet} {
@@ -207,7 +206,6 @@ export const BottomBar = ({ onPlay }: BottomBarProps) => {
 					</LeftButtons>
 					<Stats>
 						<Balance />
-						<TotalBet />
 					</Stats>
 				</LeftPanel>
 				<RightPanel>

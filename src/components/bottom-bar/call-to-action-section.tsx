@@ -1,12 +1,18 @@
 import styled from "styled-components";
 
+import { useBalanceStore } from "@stores/balanceStore";
+import { useBetStore } from "@stores/betStore";
+import type { Colour } from "@type/api";
 import { breakpoint } from "@utils/breakpoint";
+import { formatMoney } from "@utils/formatMoney";
 
-const PlayButton = styled.button`
+const PlayButton = styled.button<{ $colour: Colour | null }>`
 	pointer-events: auto;
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	flex-direction: column;
+	gap: var(--spacing-xs);
 	flex-shrink: 0;
 	grid-area: cta;
 	justify-self: center;
@@ -15,15 +21,20 @@ const PlayButton = styled.button`
 	/* Taller than the bar: negative margins let the button overhang it without growing it. */
 	margin-top: -3rem;
 	padding: 0;
-	border: var(--border-thickness) solid var(--color-primary-accent);
+	/* Yellow face; the ring and glow take the picked die's colour. */
+	border: 0.5rem solid transparent;
 	border-radius: 50%;
-	background: radial-gradient(circle at 30% 30%, var(--color-primary-accent), var(--color-primary));
+	background:
+		radial-gradient(circle at 30% 30%, var(--color-primary-accent), var(--color-primary)) padding-box,
+		${p => (p.$colour ? `var(--gradient-dice-${p.$colour})` : "var(--color-primary-accent)")} border-box;
+	box-shadow: ${p => (p.$colour ? `0 0 2rem color-mix(in srgb, var(--color-dice-${p.$colour}) 75%, transparent)` : "none")};
 	color: var(--color-black);
+	transition: box-shadow 0.3s;
 	font: var(--font-display-md);
 	cursor: pointer;
 
 	&:hover:not(:disabled) {
-		background: radial-gradient(circle at 30% 30%, var(--color-primary-accent), var(--color-primary-hover));
+		filter: brightness(1.1);
 	}
 
 	&:active:not(:disabled) {
@@ -48,14 +59,32 @@ const PlayButton = styled.button`
 	}
 `;
 
+const Amount = styled.span`
+	font: var(--font-display-sm);
+	font-variant-numeric: tabular-nums;
+`;
+
+const ColourName = styled.span`
+	font: var(--font-display-xxs);
+	text-transform: capitalize;
+`;
+
 interface CallToActionSectionProps {
 	disabled: boolean;
 	onPlay: () => void;
 }
 
 /** The main button: place the bet, or — while betting is still open — replace it. */
-export const CallToActionSection = ({ disabled, onPlay }: CallToActionSectionProps) => (
-	<PlayButton type="button" disabled={disabled} onClick={onPlay}>
-		Bet
-	</PlayButton>
-);
+export const CallToActionSection = ({ disabled, onPlay }: CallToActionSectionProps) => {
+	const colour = useBetStore(s => s.colour);
+	const chip = useBetStore(s => s.chip);
+	const currency = useBalanceStore(s => s.currency) ?? "USD";
+
+	return (
+		<PlayButton type="button" aria-label="Place a bet" $colour={colour} disabled={disabled} onClick={onPlay}>
+			<span>{colour ? "Bet" : "Place a bet"}</span>
+			{colour && <Amount>{formatMoney(chip, currency)}</Amount>}
+			<ColourName>{colour ?? " "}</ColourName>
+		</PlayButton>
+	);
+};

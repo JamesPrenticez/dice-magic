@@ -11,7 +11,7 @@ test("the app mounts", async ({ page }) => {
 // assert the progress bar is visible first.
 test("the loading screen gives way to the game", async ({ page }) => {
 	await page.goto("/");
-	await expect(page.getByRole("button", { name: "Bet", exact: true })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Place a bet", exact: true })).toBeVisible();
 	await expect(page.getByRole("progressbar", { name: "Loading" })).not.toBeVisible();
 	await expect(page.locator("canvas[aria-hidden='true']")).toBeVisible(); // the 3D arena
 	await expect(page.getByText("Pick a colour and place your bet")).toBeVisible();
@@ -19,7 +19,7 @@ test("the loading screen gives way to the game", async ({ page }) => {
 
 test("the bet button stays off until a colour is picked", async ({ page }) => {
 	await page.goto("/");
-	const bet = page.getByRole("button", { name: "Bet", exact: true });
+	const bet = page.getByRole("button", { name: "Place a bet", exact: true });
 	await expect(bet).toBeDisabled();
 
 	await page.getByRole("button", { name: "blue", exact: true }).click();
@@ -39,13 +39,13 @@ test("a bet plays out on its own: the order is announced, the dice roll, results
 	await expect(page.getByRole("status")).toBeVisible();
 
 	// The round has been settled: the colour is still picked, so the next bet can go straight in.
-	await expect(page.getByRole("button", { name: "Bet", exact: true })).toBeEnabled();
+	await expect(page.getByRole("button", { name: "Place a bet", exact: true })).toBeEnabled();
 });
 
 // The Stake build: VITE_MODE_TOGGLE is unset, so there is no switch and a ?mode= link cannot change the game.
 test("the mode switch is absent without VITE_MODE_TOGGLE, and ?mode= is ignored", async ({ page }) => {
 	await page.goto("/?mode=multi");
-	await expect(page.getByRole("button", { name: "Bet", exact: true })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Place a bet", exact: true })).toBeVisible();
 	await expect(page.getByRole("group", { name: "Game mode" })).toHaveCount(0);
 	await expect(page.getByText("Pick a colour and place your bet")).toBeVisible(); // single player, not a countdown
 });

@@ -25,6 +25,32 @@
 	--color-dice-blue: #1e88e5;
 	--color-dice-purple: #8e24aa;
 
+	/* Per-die gradients: a diagonal linear sweep for the pickers, a radial sheen for the bet button. */
+	--gradient-dice-red: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--color-dice-red) 60%, white),
+		var(--color-dice-red) 50%,
+		color-mix(in srgb, var(--color-dice-red) 60%, black)
+	);
+	--gradient-dice-green: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--color-dice-green) 60%, white),
+		var(--color-dice-green) 50%,
+		color-mix(in srgb, var(--color-dice-green) 60%, black)
+	);
+	--gradient-dice-blue: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--color-dice-blue) 60%, white),
+		var(--color-dice-blue) 50%,
+		color-mix(in srgb, var(--color-dice-blue) 60%, black)
+	);
+	--gradient-dice-purple: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--color-dice-purple) 60%, white),
+		var(--color-dice-purple) 50%,
+		color-mix(in srgb, var(--color-dice-purple) 60%, black)
+	);
+
 	--color-negative: #f82738;
 	--color-negative-hover: #ff3b3b;
 	--color-negative-accent: #ff6f61;

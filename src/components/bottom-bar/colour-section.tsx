@@ -1,12 +1,38 @@
-import styled from "styled-components";
+import styled, { keyframes } from "styled-components";
 
 import { COLOURS } from "@constants/dice";
 import { useBetStore } from "@stores/betStore";
 import type { Colour } from "@type/api";
 import { breakpoint } from "@utils/breakpoint";
 
-const Row = styled.div`
+const bounce = keyframes`
+	50% {
+		transform: translate(-50%, -0.5rem);
+	}
+`;
+
+/** Points at the swatches until a colour is picked. */
+const Hint = styled.span`
+	position: absolute;
+	bottom: 100%;
+	left: 50%;
+	margin-bottom: 0.4rem;
+	white-space: nowrap;
+	color: var(--color-primary);
+	font: var(--font-display-xxs);
+	text-transform: uppercase;
+	transform: translateX(-50%);
+	pointer-events: none;
+	animation: ${bounce} 0.8s ease-in-out infinite;
+`;
+
+const Row = styled.div<{ $hint: boolean }>`
+	position: relative;
 	display: flex;
+	padding: var(--spacing-xs);
+	border: 0.2rem solid ${p => (p.$hint ? "var(--color-primary)" : "transparent")};
+	border-radius: 2rem;
+	box-shadow: ${p => (p.$hint ? "0 0 1.2rem color-mix(in srgb, var(--color-primary) 60%, transparent)" : "none")};
 	grid-area: colours;
 	gap: var(--spacing-xs);
 	pointer-events: auto;
@@ -48,7 +74,8 @@ export const ColourSection = ({ disabled }: ColourSectionProps) => {
 	const setColour = useBetStore(s => s.setColour);
 
 	return (
-		<Row role="group" aria-label="Pick a colour">
+		<Row $hint={!picked && !disabled} role="group" aria-label="Pick a colour">
+			{!picked && !disabled && <Hint aria-hidden="true">Pick a colour ▼</Hint>}
 			{COLOURS.map(colour => (
 				<Swatch
 					key={colour}

@@ -24,7 +24,7 @@ test("a winning bet takes the stake at once, then pays the book's payout when th
 
 	// No more bets while the dice are in the air.
 	await expect(page.getByText("The dice are rolling…")).toBeVisible({ timeout: 15_000 });
-	await expect(page.getByRole("button", { name: "Bet", exact: true })).toBeDisabled();
+	await expect(page.getByRole("button", { name: "Place a bet", exact: true })).toBeDisabled();
 
 	// Results: the forced winner, the scoreboard, and the payout paid into the balance.
 	await expect(page.getByRole("status")).toBeVisible({ timeout: 30_000 });
@@ -55,7 +55,7 @@ test("a second bet goes in once the first round has played out", async ({ page }
 
 	await placeBet(page, "red");
 	await expect(page.getByRole("status")).toBeVisible({ timeout: 45_000 });
-	await expect(page.getByRole("button", { name: "Bet", exact: true })).toBeEnabled({ timeout: 15_000 });
+	await expect(page.getByRole("button", { name: "Place a bet", exact: true })).toBeEnabled({ timeout: 15_000 });
 
 	await placeBet(page, "red");
 	await expect(page.getByText("The dice are rolling…")).toBeVisible({ timeout: 15_000 });

@@ -26,7 +26,7 @@ export async function settledBalance(page: Page) {
 export async function placeBet(page: Page, colour: string) {
 	await page.getByRole("button", { name: colour, exact: true }).click();
 	const played = page.waitForResponse(r => r.url().endsWith("/wallet/play") && r.request().method() === "POST");
-	await page.getByRole("button", { name: "Bet", exact: true }).click();
+	await page.getByRole("button", { name: "Place a bet", exact: true }).click();
 	return (await played).json();
 }
 
