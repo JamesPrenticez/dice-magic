@@ -11,21 +11,22 @@ import {
 	DirectionalLight,
 	Group,
 	Mesh,
+	MeshBasicMaterial,
 	MeshStandardMaterial,
 	PCFShadowMap,
 	PerspectiveCamera,
-	PMREMGenerator,
-	RingGeometry,
 	Scene,
+	ShadowMaterial,
+	SRGBColorSpace,
+	TextureLoader,
 	Vector3,
 	WebGLRenderer
 } from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
+import arenaTrayImg from "@assets/images/dice-magic-tray-brass-top.webp";
 import { COLOURS } from "@constants/dice";
 import type { DieSample } from "@utils/playback";
 
-import { buildArenaTexture } from "./arenaTexture";
 import { buildDieGeometry, buildNumberAtlas } from "./dieGeometry";
 
 const ARENA_RADIUS = 20;
@@ -93,47 +94,26 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 	world.rotation.x = -Math.PI / 2;
 	scene.add(world);
 
-	// Only the table gets reflections (not scene.environment), so the dice keep their look.
-	const envMap = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-	// The primary gold, desaturated and darkened: a metal reflecting a bright room reads far yellower than its base colour.
-	const gold = cssColour("--color-primary").offsetHSL(0, -0.25, -0.08);
-	const goldMaterial = new MeshStandardMaterial({
-		color: gold,
-		roughness: 0.22,
-		metalness: 0.9,
-		envMap,
-		envMapIntensity: 1
-	});
-	const hex = (name: string) => `#${cssColour(name).getHexString()}`;
-	const arenaMap = buildArenaTexture({
-		centre: hex("--color-arena-centre"),
-		edge: hex("--color-arena-edge"),
-		engraving: hex("--color-arena-engraving")
-	});
+	// The tray image already carries its own lighting, rim and inlay, so the top is unlit-ish: the map is the look.
+	const arenaMap = new TextureLoader().load(arenaTrayImg, () => renderer.render(scene, camera));
+	arenaMap.colorSpace = SRGBColorSpace;
+	arenaMap.anisotropy = 8;
 	const sideMaterial = new MeshStandardMaterial({
-		color: cssColour("--color-arena-edge"),
-		roughness: 0.8,
-		metalness: 0.1
+		color: cssColour("--color-primary").multiplyScalar(0.3),
+		roughness: 0.6,
+		metalness: 0.4
 	});
-	// Satin stone: high roughness, low metalness; the map carries the colour, so the base stays white.
-	const topMaterial = new MeshStandardMaterial({
-		color: arenaMap ? 0xffffff : cssColour("--color-arena-centre"),
-		map: arenaMap,
-		roughness: 0.75,
-		metalness: 0.05,
-		envMap,
-		envMapIntensity: 0.15
-	});
+	// Unlit so the image shows exactly as painted; a transparent shadow-catcher on top receives the dice shadows.
+	const topMaterial = new MeshBasicMaterial({ map: arenaMap });
+	const shadowMaterial = new ShadowMaterial({ opacity: 0.4 });
 	const floor = new Mesh(
-		new CylinderGeometry(ARENA_RADIUS, ARENA_RADIUS, 1, 96).rotateX(Math.PI / 2).translate(0, 0, -0.5),
-		// Cylinder material groups: side, top cap, bottom cap. Only the top gets the engraved stone.
+		new CylinderGeometry(ARENA_RADIUS, ARENA_RADIUS, 0.1, 96).rotateX(Math.PI / 2).translate(0, 0, -0.05),
+		// Cylinder material groups: side, top cap, bottom cap. Only the top gets the tray image.
 		[sideMaterial, topMaterial, sideMaterial]
 	);
-	floor.receiveShadow = true;
-	const rim = new Mesh(new RingGeometry(ARENA_RADIUS - 0.5, ARENA_RADIUS, 96).translate(0, 0, 0.02), goldMaterial);
-	const centreRing = new Mesh(new RingGeometry(1.4, 1.8, 48).translate(0, 0, 0.02), goldMaterial);
-	const centreDot = new Mesh(new CircleGeometry(0.5, 32).translate(0, 0, 0.02), centreRing.material);
-	world.add(floor, rim, centreRing, centreDot);
+	const shadowCatcher = new Mesh(new CircleGeometry(ARENA_RADIUS, 96).translate(0, 0, 0.02), shadowMaterial);
+	shadowCatcher.receiveShadow = true;
+	world.add(floor, shadowCatcher);
 
 	const atlas = buildNumberAtlas();
 	const geometry = buildDieGeometry(DIE_RADIUS);
@@ -217,9 +197,10 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 			geometry.dispose();
 			atlas?.dispose();
 			for (const die of dice) (die.material as MeshStandardMaterial).dispose();
-			for (const m of [floor, rim, centreRing, centreDot]) m.geometry.dispose();
-			for (const m of [sideMaterial, topMaterial, goldMaterial]) m.dispose();
-			arenaMap?.dispose();
+			floor.geometry.dispose();
+			shadowCatcher.geometry.dispose();
+			for (const m of [sideMaterial, topMaterial, shadowMaterial]) m.dispose();
+			arenaMap.dispose();
 			renderer.dispose();
 		},
 		dice,
