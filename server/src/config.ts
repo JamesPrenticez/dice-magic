@@ -34,8 +34,9 @@ export const config = {
 	// Chatty request logging in dev; off in production.
 	logRequests: process.env.NODE_ENV !== "production",
 	// /api/debug/* controls (forced outcomes, resets, latency/error injection).
-	// Never registered in production — the routes simply don't exist there.
-	debugControls: process.env.NODE_ENV !== "production",
+	// Never registered in production — the routes simply don't exist there. APP_ENV=staging turns them on for a
+	// deployed (NODE_ENV=production) staging server; leave it unset on the public one.
+	debugControls: process.env.NODE_ENV !== "production" || process.env.APP_ENV === "staging",
 	// Origin of the deployed client (no trailing slash). Dev allows any origin; production allows only this one.
 	corsOrigin: process.env.CORS_ORIGIN ?? (process.env.NODE_ENV !== "production" ? "*" : undefined)
 };
