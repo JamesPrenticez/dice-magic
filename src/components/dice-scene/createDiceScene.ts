@@ -25,6 +25,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { COLOURS } from "@constants/dice";
 import type { DieSample } from "@utils/playback";
 
+import { buildArenaTexture } from "./arenaTexture";
 import { buildDieGeometry, buildNumberAtlas } from "./dieGeometry";
 
 const ARENA_RADIUS = 20;
@@ -103,15 +104,30 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 		envMap,
 		envMapIntensity: 1
 	});
+	const hex = (name: string) => `#${cssColour(name).getHexString()}`;
+	const arenaMap = buildArenaTexture({
+		centre: hex("--color-arena-centre"),
+		edge: hex("--color-arena-edge"),
+		engraving: hex("--color-arena-engraving")
+	});
+	const sideMaterial = new MeshStandardMaterial({
+		color: cssColour("--color-arena-edge"),
+		roughness: 0.8,
+		metalness: 0.1
+	});
+	// Satin stone: high roughness, low metalness; the map carries the colour, so the base stays white.
+	const topMaterial = new MeshStandardMaterial({
+		color: arenaMap ? 0xffffff : cssColour("--color-arena-centre"),
+		map: arenaMap,
+		roughness: 0.75,
+		metalness: 0.05,
+		envMap,
+		envMapIntensity: 0.15
+	});
 	const floor = new Mesh(
 		new CylinderGeometry(ARENA_RADIUS, ARENA_RADIUS, 1, 96).rotateX(Math.PI / 2).translate(0, 0, -0.5),
-		new MeshStandardMaterial({
-			color: cssColour("--color-arena"),
-			roughness: 0.3,
-			metalness: 0.1,
-			envMap,
-			envMapIntensity: 0.2
-		})
+		// Cylinder material groups: side, top cap, bottom cap. Only the top gets the engraved stone.
+		[sideMaterial, topMaterial, sideMaterial]
 	);
 	floor.receiveShadow = true;
 	const rim = new Mesh(new RingGeometry(ARENA_RADIUS - 0.5, ARENA_RADIUS, 96).translate(0, 0, 0.02), goldMaterial);
@@ -201,10 +217,9 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 			geometry.dispose();
 			atlas?.dispose();
 			for (const die of dice) (die.material as MeshStandardMaterial).dispose();
-			for (const m of [floor, rim, centreRing, centreDot]) {
-				m.geometry.dispose();
-				(m.material as MeshStandardMaterial).dispose();
-			}
+			for (const m of [floor, rim, centreRing, centreDot]) m.geometry.dispose();
+			for (const m of [sideMaterial, topMaterial, goldMaterial]) m.dispose();
+			arenaMap?.dispose();
 			renderer.dispose();
 		},
 		dice,

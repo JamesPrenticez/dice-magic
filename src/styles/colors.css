@@ -15,6 +15,9 @@
 
 	/* The dark playing surface of the dice arena. */
 	--color-arena: #010102;
+	--color-arena-centre: #283548;
+	--color-arena-edge: #192536;
+	--color-arena-engraving: #65778e;
 
 	/* The dev-only debug toggle. */
 	--color-debug: #32ff32;
