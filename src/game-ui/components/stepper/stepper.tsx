@@ -17,6 +17,7 @@ const Value = styled.span`
 	color: var(--ui-color-white);
 	line-height: 120%;
 	text-transform: uppercase;
+	font-variant-numeric: tabular-nums;
 `;
 
 const ValueBlock = styled.div`

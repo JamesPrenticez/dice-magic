@@ -17,10 +17,4 @@ export const DOM_IMAGE_URLS = Object.values(
 );
 
 /** Fonts the loading screen waits on (`@font-face` rules live in src/styles/fonts.css). */
-export const FONTS = [
-	'1em "Otomanopee One"',
-	"400 1em Aronui",
-	"700 1em Aronui",
-	"italic 400 1em Aronui",
-	"italic 700 1em Aronui"
-];
+export const FONTS = ["400 1em Cinzel", "400 1em Inter", "600 1em Inter", "700 1em Inter"];

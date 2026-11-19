@@ -13,7 +13,6 @@ import { ColourSection } from "./colour-section";
 import { MasterVolume } from "./master-volume";
 import { MenuSection } from "./menu-section";
 import { AutoplaySection, TurboSection } from "./play-mode-section";
-import { TotalBet } from "./total-bet";
 
 const Container = styled.div`
 	position: fixed;
@@ -37,9 +36,14 @@ const Container = styled.div`
 	}
 `;
 
-/* The play-mode buttons stacked at the right panel's end. Desktop only. */
+/* The autoplay and turbo buttons. Portrait phones: in the bar's top row, right of the bet button. Landscape phones:
+   hidden, no room. Desktop: stacked at the right panel's end. */
 const PlayModeButtons = styled.div`
-	display: none;
+	display: contents;
+
+	@media ${breakpoint.landscape} {
+		display: none;
+	}
 
 	@media ${breakpoint.tablet} {
 		display: flex;
@@ -83,6 +87,10 @@ const Stats = styled.div`
 		gap: var(--spacing-lg);
 	}
 
+	@media ${breakpoint.mobileLandscape} {
+		gap: var(--spacing-md);
+	}
+
 	@media ${breakpoint.tablet} {
 		order: 0;
 	}
@@ -124,17 +132,26 @@ const Bar = styled.div`
 	box-sizing: border-box;
 	pointer-events: none;
 	flex-grow: 1;
-	/* Portrait phones: audio | bet | menu, the colours under the bet button, then balance | stake | total bet. */
+	/* Portrait phones: menu audio | bet | autoplay turbo, the colours under that, then balance | stake | total bet. */
 	display: grid;
-	grid-template-columns: 1fr auto 1fr;
+	grid-template-columns: repeat(2, minmax(0, 1fr)) auto repeat(2, minmax(0, 1fr));
 	grid-template-areas:
-		"audio cta menu"
-		"colours colours colours"
-		"balance bet total";
+		"menu audio cta autoplay turbo"
+		"colours colours colours colours colours"
+		"balance balance bet bet bet";
 	align-items: center;
-	gap: var(--spacing-sm) var(--spacing-md);
+	gap: var(--spacing-sm);
 	padding: var(--spacing-sm) var(--spacing-md);
 	background: color-mix(in srgb, var(--color-black) 72%, transparent);
+
+	/* Narrow portrait phones: the stepper takes its own row so balance and total bet keep room. */
+	@media (max-width: 359px) {
+		grid-template-areas:
+			"menu audio cta autoplay turbo"
+			"colours colours colours colours colours"
+			"bet bet bet bet bet"
+			"balance balance balance balance balance";
+	}
 
 	@media ${breakpoint.landscapeOrTablet} {
 		display: flex;
@@ -144,6 +161,13 @@ const Bar = styled.div`
 		flex-direction: row;
 		align-items: center;
 		justify-content: space-between;
+	}
+
+	/* Landscape phones: tighter, and allowed to shrink so nothing runs off the screen edge. */
+	@media ${breakpoint.mobileLandscape} {
+		min-width: 0;
+		gap: var(--spacing-xs);
+		padding: var(--spacing-xs) var(--spacing-sm);
 	}
 
 	@media ${breakpoint.tablet} {
@@ -160,7 +184,7 @@ const Bar = styled.div`
 
 interface BottomBarProps {
 	/** Places (or replaces) the bet on the current round — see App.tsx. */
-	onPlay: () => void;
+	onPlay: () => void | Promise<void>;
 }
 
 /**
@@ -182,7 +206,6 @@ export const BottomBar = ({ onPlay }: BottomBarProps) => {
 					</LeftButtons>
 					<Stats>
 						<Balance />
-						<TotalBet />
 					</Stats>
 				</LeftPanel>
 				<RightPanel>

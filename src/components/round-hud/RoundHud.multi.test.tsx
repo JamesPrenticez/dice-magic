@@ -51,7 +51,7 @@ it("tells a player who did not bet that they are watching, and shows no win or l
 
 	clock.now = 1_000 + ANNOUNCE_MS + 4_000;
 	render(<RoundHud />);
-	expect(screen.getByText("Winner: red")).toBeInTheDocument();
+	expect(screen.queryByText(/Winner/)).not.toBeInTheDocument();
 	expect(screen.queryByRole("status")).not.toBeInTheDocument();
 });
 

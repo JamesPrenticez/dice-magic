@@ -4,7 +4,7 @@ import { balance, settledBalance } from "./helpers";
 
 test("the debug menu adds funds to the wallet", async ({ page }) => {
 	await page.goto("/");
-	await expect(page.getByRole("button", { name: "Bet", exact: true })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Place a bet", exact: true })).toBeVisible();
 	const before = await settledBalance(page);
 
 	// The menu starts closed.

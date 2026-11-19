@@ -7,8 +7,8 @@ import type { Colour } from "@type/api";
 
 const Dock = styled.div`
 	position: absolute;
-	right: var(--spacing-md);
-	top: var(--spacing-md);
+	right: var(--spacing-xs);
+	top: var(--spacing-xs);
 	z-index: 10;
 	display: flex;
 	flex-direction: column;
@@ -17,6 +17,22 @@ const Dock = styled.div`
 	max-width: calc(100vw - var(--spacing-md) * 2);
 	color: var(--color-white);
 	font: var(--font-text-xs);
+`;
+
+/* Small lime monospace toggle: dim until hovered or open. */
+const Toggle = styled.button<{ $active: boolean }>`
+	padding: 0.3rem 0.8rem;
+	border: 1px solid
+		${p => (p.$active ? "var(--color-debug)" : "color-mix(in srgb, var(--color-debug) 40%, transparent)")};
+	border-radius: 0.3rem;
+	background: ${p => (p.$active ? "color-mix(in srgb, var(--color-debug) 20%, transparent)" : "color-mix(in srgb, var(--color-black) 60%, transparent)")};
+	color: var(--color-debug);
+	font: 1.1rem / 1 monospace;
+	cursor: pointer;
+
+	&:hover {
+		border-color: var(--color-debug);
+	}
 `;
 
 const Panel = styled.div`
@@ -58,9 +74,15 @@ export function DebugDock() {
 
 	return (
 		<Dock>
-			<Button aria-expanded={open} aria-controls="debug-menu" onClick={() => setOpen(!open)}>
+			<Toggle
+				type="button"
+				$active={open}
+				aria-expanded={open}
+				aria-controls="debug-menu"
+				onClick={() => setOpen(!open)}
+			>
 				Debug
-			</Button>
+			</Toggle>
 			{open && (
 				<Panel id="debug-menu" role="group" aria-label="Debug menu">
 					{status && <div role="status">{status}</div>}

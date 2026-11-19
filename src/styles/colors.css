@@ -1,6 +1,7 @@
 :root {
 	--color-black: #000000;
-	--color-white: #ffffff;
+	--color-bone: #f4ebd3;
+	--color-white: var(--color-bone);
 
 	--color-primary: #f2b93a;
 	--color-primary-hover: #e7b64f;
@@ -8,19 +9,50 @@
 
 	/* @game-ui defaults its primary to off-white; point it at the app's. */
 	--ui-color-primary: var(--color-primary);
+	--ui-color-white: var(--color-bone);
+	--ui-button-text-color: var(--color-bone);
 
 	--color-secondary: #16a34a;
 	--color-secondary-hover: #388e3c;
 	--color-secondary-accent: #a5d6a7;
 
 	/* The dark playing surface of the dice arena. */
-	--color-arena: #0f141a;
+	--color-arena: #010102;
+
+	/* The dev-only debug toggle. */
+	--color-debug: #32ff32;
 
 	/* The four dice. */
 	--color-dice-red: #e53935;
 	--color-dice-green: #43a047;
 	--color-dice-blue: #1e88e5;
 	--color-dice-purple: #8e24aa;
+
+	/* Per-die gradients: a diagonal linear sweep for the pickers, a radial sheen for the bet button. */
+	--gradient-dice-red: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--color-dice-red) 60%, white),
+		var(--color-dice-red) 50%,
+		color-mix(in srgb, var(--color-dice-red) 60%, black)
+	);
+	--gradient-dice-green: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--color-dice-green) 60%, white),
+		var(--color-dice-green) 50%,
+		color-mix(in srgb, var(--color-dice-green) 60%, black)
+	);
+	--gradient-dice-blue: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--color-dice-blue) 60%, white),
+		var(--color-dice-blue) 50%,
+		color-mix(in srgb, var(--color-dice-blue) 60%, black)
+	);
+	--gradient-dice-purple: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--color-dice-purple) 60%, white),
+		var(--color-dice-purple) 50%,
+		color-mix(in srgb, var(--color-dice-purple) 60%, black)
+	);
 
 	--color-negative: #f82738;
 	--color-negative-hover: #ff3b3b;

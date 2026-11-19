@@ -28,6 +28,16 @@ const Hud = styled.div`
 	pointer-events: none;
 	user-select: none;
 
+	@media ${breakpoint.mobileLandscape} {
+		top: var(--spacing-sm);
+		left: var(--spacing-md);
+		transform: none;
+		width: 30vw;
+		align-items: flex-start;
+		gap: var(--spacing-xs);
+		text-align: left;
+	}
+
 	@media ${breakpoint.tablet} {
 		top: var(--spacing-xl);
 	}
@@ -38,7 +48,16 @@ const Heading = styled.div`
 	align-items: baseline;
 	justify-content: center;
 	gap: var(--spacing-md);
-	font: var(--font-display-md);
+	font: var(--font-display-sm);
+
+	@media ${breakpoint.tablet} {
+		font: var(--font-display-md);
+	}
+`;
+
+/* Colour names read capitalised; the text itself stays as the server sent it. */
+const Cap = styled.span`
+	text-transform: capitalize;
 `;
 
 const Chips = styled.ol`
@@ -47,20 +66,49 @@ const Chips = styled.ol`
 	margin: 0;
 	padding: 0;
 	list-style: none;
-	font: var(--font-text-sm);
+	font: var(--font-text-xs);
+
+	@media ${breakpoint.tablet} {
+		font: var(--font-text-sm);
+	}
 `;
 
 const Line = styled.div`
 	padding: var(--spacing-xs) var(--spacing-md);
 	border-radius: 999px;
 	background: color-mix(in srgb, var(--color-black) 60%, transparent);
-	font: var(--font-text-sm);
+	font: var(--font-text-xs);
+
+	@media ${breakpoint.tablet} {
+		font: var(--font-text-sm);
+	}
 `;
 
 /* $win tints the banner: the primary colour for a win, the negative colour for a loss. */
 const Banner = styled(Line)<{ $win: boolean }>`
 	border: var(--border-thickness) solid ${p => (p.$win ? "var(--color-primary)" : "var(--color-negative)")};
-	font: var(--font-display-sm);
+	box-shadow: 0 0 var(--spacing-md)
+		color-mix(in srgb, ${p => (p.$win ? "var(--color-primary)" : "var(--color-negative)")} 60%, transparent);
+	color: ${p => (p.$win ? "var(--color-primary)" : "var(--color-negative)")};
+	font: var(--font-display-md);
+
+	@media ${breakpoint.tablet} {
+		font: var(--font-display-lg);
+	}
+`;
+
+const PayoutBox = styled.div`
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--spacing-xs);
+`;
+
+const PayoutLabel = styled.span`
+	font: var(--font-text-sm);
+	letter-spacing: 0.15em;
+	text-transform: uppercase;
+	opacity: 0.8;
 `;
 
 /**
@@ -87,19 +135,21 @@ export function RoundHud() {
 
 	return (
 		<Hud>
-			<Heading>
-				{betting && `Round ${shared.number} — betting closes in ${secondsLeft}s`}
-				{!round && !betting && "Pick a colour and place your bet"}
-				{stage === "announcing" && "Throwing order"}
-				{stage === "playing" && "The dice are rolling…"}
-				{stage === "results" && (winners.length ? `Winner: ${winners.join(" & ")}` : "No winner")}
-			</Heading>
+			{(stage !== "results" || !winners.length) && (
+				<Heading>
+					{betting && `Round ${shared.number} — betting closes in ${secondsLeft}s`}
+					{!round && !betting && "Pick a colour and place your bet"}
+					{stage === "announcing" && "Throwing order"}
+					{stage === "playing" && "The dice are rolling…"}
+					{stage === "results" && "No winner"}
+				</Heading>
+			)}
 
 			{round && stage === "announcing" && (
 				<Chips aria-label="Throwing order">
 					{round.dice.order.map(colour => (
 						<li key={colour}>
-							<Dot $colour={colour} /> {colour}
+							<Dot $colour={colour} /> <Cap>{colour}</Cap>
 						</li>
 					))}
 				</Chips>
@@ -107,21 +157,24 @@ export function RoundHud() {
 
 			{betting && sharedBet && (
 				<Line>
-					Your bet: {money(sharedBet.stake)} on <Dot $colour={sharedBet.colour} /> {sharedBet.colour}
+					Your bet: {money(sharedBet.stake)} on <Dot $colour={sharedBet.colour} /> <Cap>{sharedBet.colour}</Cap>
 				</Line>
 			)}
 			{round?.colour && round.stake && stage !== "results" && (
 				<Line>
-					Your bet: {money(round.stake)} on <Dot $colour={round.colour} /> {round.colour}
+					Your bet: {money(round.stake)} on <Dot $colour={round.colour} /> <Cap>{round.colour}</Cap>
 				</Line>
 			)}
 			{round && !round.colour && stage !== "results" && <Line>You are watching this round</Line>}
 			{round && result && stage === "results" && (
-				<Banner $win={result === "won"} role="status">
-					{result === "won" && `You won ${money(round.payout ?? "0.00")}`}
-					{result === "lost" && "No win"}
-					{result === "refunded" && `Stake refunded ${money(round.payout ?? "0.00")}`}
-				</Banner>
+				<PayoutBox>
+					<PayoutLabel>Payout</PayoutLabel>
+					<Banner $win={result === "won"} role="status">
+						{result === "won" && `You won ${money(round.payout ?? "0.00")}`}
+						{result === "lost" && "No win"}
+						{result === "refunded" && `Stake refunded ${money(round.payout ?? "0.00")}`}
+					</Banner>
+				</PayoutBox>
 			)}
 
 			{round && stage === "results" && <Scoreboard outcome={round.dice} />}

@@ -22,6 +22,8 @@ export const breakpoint = {
 	desktop: DESKTOP,
 	landscape: `(orientation: landscape)`,
 	portrait: `(orientation: portrait)`,
+	// A landscape phone: wide but short (the complement of `tabletLandscape`'s height gate).
+	mobileLandscape: `(orientation: landscape) and (max-height: ${MIN_ROOMY_HEIGHT - 1}px)`,
 	// Tablet portrait keeps the phone-portrait layout.
 	tabletLandscape: `${TABLET} and (orientation: landscape)`,
 	// Tablet portrait picks up the desktop design.

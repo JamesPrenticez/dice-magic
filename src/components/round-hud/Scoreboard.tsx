@@ -1,6 +1,7 @@
 import styled from "styled-components";
 
 import type { DiceRound } from "@type/api";
+import { breakpoint } from "@utils/breakpoint";
 
 import { Dot } from "./Dot";
 
@@ -10,27 +11,50 @@ const Table = styled.table`
 	padding: var(--spacing-xs) var(--spacing-md);
 	border-radius: 1rem;
 	background: color-mix(in srgb, var(--color-black) 70%, transparent);
-	font: var(--font-text-sm);
+	font: var(--font-text-xxs);
 	font-variant-numeric: tabular-nums;
+
+	@media ${breakpoint.tablet} {
+		font: var(--font-text-sm);
+	}
 
 	th {
 		color: var(--color-primary-accent);
-		font-weight: normal;
-		padding: 0 var(--spacing-sm);
+		font-weight: 700;
+		padding: 0 var(--spacing-xs);
 	}
 
 	td {
-		padding: 0 var(--spacing-sm);
+		padding: 0 var(--spacing-xs);
+	}
+
+	@media ${breakpoint.tablet} {
+		th,
+		td {
+			padding: 0 var(--spacing-sm);
+		}
 	}
 
 	td:first-child {
+		position: relative;
 		text-align: left;
+		text-transform: capitalize;
 	}
+`;
+
+/* Out of the flow so every colour dot lines up, winner or not. */
+const Star = styled.span`
+	position: absolute;
+	top: 50%;
+	right: 100%;
+	transform: translateY(-50%);
+	font-size: 1.6em;
+	line-height: 1;
 `;
 
 const Row = styled.tr<{ $winner: boolean; $out: boolean }>`
 	color: ${p => (p.$winner ? "var(--color-primary)" : "var(--color-white)")};
-	font-weight: ${p => (p.$winner ? "bold" : "normal")};
+	font-weight: 700;
 	opacity: ${p => (p.$out ? 0.5 : 1)};
 `;
 
@@ -40,6 +64,8 @@ const Row = styled.tr<{ $winner: boolean; $out: boolean }>`
  * (the exact score is what decided the winner).
  */
 export function Scoreboard({ outcome }: { outcome: Pick<DiceRound, "dice" | "winners"> }) {
+	// Winner to loser; eliminated dice last.
+	const ranked = [...outcome.dice].sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity));
 	return (
 		<Table aria-label="Scores">
 			<thead>
@@ -51,13 +77,13 @@ export function Scoreboard({ outcome }: { outcome: Pick<DiceRound, "dice" | "win
 				</tr>
 			</thead>
 			<tbody>
-				{outcome.dice.map(die => {
+				{ranked.map(die => {
 					const winner = outcome.winners.includes(die.colour);
 					return (
 						<Row key={die.colour} $winner={winner} $out={die.eliminated}>
 							<td>
+								{winner && <Star aria-hidden>★</Star>}
 								<Dot $colour={die.colour} /> {die.colour}
-								{winner && " ★"}
 							</td>
 							<td>{die.face}</td>
 							<td>{die.distance.toFixed(2)} cm</td>

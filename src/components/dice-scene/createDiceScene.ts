@@ -11,15 +11,19 @@ import {
 	DirectionalLight,
 	Group,
 	Mesh,
+	MeshBasicMaterial,
 	MeshStandardMaterial,
 	PCFShadowMap,
 	PerspectiveCamera,
-	RingGeometry,
 	Scene,
+	ShadowMaterial,
+	SRGBColorSpace,
+	TextureLoader,
 	Vector3,
 	WebGLRenderer
 } from "three";
 
+import arenaTrayImg from "@assets/images/dice-magic-tray-brass-top.webp";
 import { COLOURS } from "@constants/dice";
 import type { DieSample } from "@utils/playback";
 
@@ -29,6 +33,10 @@ const ARENA_RADIUS = 20;
 const DIE_RADIUS = 1.8;
 /** Everything inside this radius (cm) stays in frame: the arena plus the throwing positions. */
 const FIT_RADIUS = 31;
+/** How far (a fraction of the screen height) a portrait view lifts the arena. */
+const PORTRAIT_LIFT = 0.06;
+/** Portrait also zooms in so the arena runs edge to edge: the arena is 20 of FIT_RADIUS 31, so 0.85 of the default lands on the screen edge. */
+const PORTRAIT_ZOOM = 0.85;
 const FOV = 34;
 /** The default view: from the front, this far above the horizon (rad). */
 const DEFAULT_PITCH = 0.774;
@@ -64,13 +72,12 @@ export interface DiceScene {
 }
 
 export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
-	const renderer = new WebGLRenderer({ canvas, antialias: true });
+	const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
 	renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 	renderer.shadowMap.enabled = true;
 	renderer.shadowMap.type = PCFShadowMap;
 
 	const scene = new Scene();
-	scene.background = cssColour("--color-black");
 	const camera = new PerspectiveCamera(FOV, 1, 1, 400);
 
 	scene.add(new AmbientLight(0xffffff, 0.9));
@@ -87,22 +94,26 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 	world.rotation.x = -Math.PI / 2;
 	scene.add(world);
 
-	const gold = cssColour("--color-primary");
+	// The tray image already carries its own lighting, rim and inlay, so the top is unlit-ish: the map is the look.
+	const arenaMap = new TextureLoader().load(arenaTrayImg, () => renderer.render(scene, camera));
+	arenaMap.colorSpace = SRGBColorSpace;
+	arenaMap.anisotropy = 8;
+	const sideMaterial = new MeshStandardMaterial({
+		color: cssColour("--color-primary").multiplyScalar(0.3),
+		roughness: 0.6,
+		metalness: 0.4
+	});
+	// Unlit so the image shows exactly as painted; a transparent shadow-catcher on top receives the dice shadows.
+	const topMaterial = new MeshBasicMaterial({ map: arenaMap });
+	const shadowMaterial = new ShadowMaterial({ opacity: 0.4 });
 	const floor = new Mesh(
-		new CylinderGeometry(ARENA_RADIUS, ARENA_RADIUS, 1, 96).rotateX(Math.PI / 2).translate(0, 0, -0.5),
-		new MeshStandardMaterial({ color: cssColour("--color-arena"), roughness: 0.4, metalness: 0.2 })
+		new CylinderGeometry(ARENA_RADIUS, ARENA_RADIUS, 0.1, 96).rotateX(Math.PI / 2).translate(0, 0, -0.05),
+		// Cylinder material groups: side, top cap, bottom cap. Only the top gets the tray image.
+		[sideMaterial, topMaterial, sideMaterial]
 	);
-	floor.receiveShadow = true;
-	const rim = new Mesh(
-		new RingGeometry(ARENA_RADIUS - 0.5, ARENA_RADIUS, 96).translate(0, 0, 0.02),
-		new MeshStandardMaterial({ color: gold, roughness: 0.3, metalness: 0.8 })
-	);
-	const centreRing = new Mesh(
-		new RingGeometry(1.4, 1.8, 48).translate(0, 0, 0.02),
-		new MeshStandardMaterial({ color: gold, roughness: 0.3, metalness: 0.8 })
-	);
-	const centreDot = new Mesh(new CircleGeometry(0.5, 32).translate(0, 0, 0.02), centreRing.material);
-	world.add(floor, rim, centreRing, centreDot);
+	const shadowCatcher = new Mesh(new CircleGeometry(ARENA_RADIUS, 96).translate(0, 0, 0.02), shadowMaterial);
+	shadowCatcher.receiveShadow = true;
+	world.add(floor, shadowCatcher);
 
 	const atlas = buildNumberAtlas();
 	const geometry = buildDieGeometry(DIE_RADIUS);
@@ -132,7 +143,9 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 		const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
 		camera.position
 			.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
-			.multiplyScalar((zoomLevel * FIT_RADIUS) / Math.sin(Math.min(halfV, halfH)));
+			.multiplyScalar(
+				(zoomLevel * (camera.aspect < 1 ? PORTRAIT_ZOOM : 1) * FIT_RADIUS) / Math.sin(Math.min(halfV, halfH))
+			);
 		camera.lookAt(0, 0, 0);
 		camera.updateProjectionMatrix();
 	};
@@ -142,6 +155,9 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 	const resize = (width: number, height: number) => {
 		renderer.setSize(width, height, false);
 		camera.aspect = width / height;
+		// Portrait: slide the picture up a little (the bottom bar is taller than the top HUD) so the arena looks centred.
+		if (camera.aspect < 1) camera.setViewOffset(width, height, 0, height * PORTRAIT_LIFT, width, height);
+		else camera.clearViewOffset();
 		placeCamera();
 	};
 
@@ -181,10 +197,10 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 			geometry.dispose();
 			atlas?.dispose();
 			for (const die of dice) (die.material as MeshStandardMaterial).dispose();
-			for (const m of [floor, rim, centreRing, centreDot]) {
-				m.geometry.dispose();
-				(m.material as MeshStandardMaterial).dispose();
-			}
+			floor.geometry.dispose();
+			shadowCatcher.geometry.dispose();
+			for (const m of [sideMaterial, topMaterial, shadowMaterial]) m.dispose();
+			arenaMap.dispose();
 			renderer.dispose();
 		},
 		dice,

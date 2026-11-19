@@ -38,7 +38,11 @@ const Amount = styled(FitText)`
 		font: var(--font-display-sm);
 		font-variant-numeric: tabular-nums;
 
-		@media ${breakpoint.landscapeOrTablet} {
+		@media ${breakpoint.landscape} {
+			font: var(--font-display-md);
+		}
+
+		@media ${breakpoint.tablet} {
 			font: var(--font-display-xl);
 		}
 	}

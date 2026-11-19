@@ -4,7 +4,8 @@ import { expect, test } from "@playwright/test";
 const OPEN_WINDOW = /Round \d+ — betting closes in ([5-9]|10)s/;
 const NEXT_WINDOW = { timeout: 40_000 };
 
-const betButton = (page: import("@playwright/test").Page) => page.getByRole("button", { name: "Bet", exact: true });
+const betButton = (page: import("@playwright/test").Page) =>
+	page.getByRole("button", { name: "Place a bet", exact: true });
 
 test("the shared round opens for betting with a countdown", async ({ page }) => {
 	test.setTimeout(60_000);

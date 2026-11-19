@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { ApiError } from "@api";
 import { useAudioStore } from "@stores/audioStore";
 import { useBetStore } from "@stores/betStore";
 import { useRoundStore } from "@stores/roundStore";
@@ -16,14 +17,22 @@ beforeEach(() => {
 it("keeps the bet button off until a colour is picked, then calls onPlay when it is tapped", () => {
 	const onPlay = vi.fn();
 	render(<BottomBar onPlay={onPlay} />);
-	expect(screen.getByRole("button", { name: "Bet" })).toBeDisabled();
+	expect(screen.getByRole("button", { name: "Place a bet" })).toBeDisabled();
 
 	fireEvent.click(screen.getByRole("button", { name: "blue" }));
 	expect(useBetStore.getState().colour).toBe("blue");
 	expect(screen.getByRole("button", { name: "blue" })).toHaveAttribute("aria-pressed", "true");
 
-	fireEvent.click(screen.getByRole("button", { name: "Bet" }));
+	fireEvent.click(screen.getByRole("button", { name: "Place a bet" }));
 	expect(onPlay).toHaveBeenCalledOnce();
+});
+
+it("shows a tooltip on the bet button when the server refuses the bet for lack of funds", async () => {
+	const onPlay = vi.fn().mockRejectedValue(new ApiError(400, "ERR_IPB", "insufficient balance"));
+	render(<BottomBar onPlay={onPlay} />);
+	fireEvent.click(screen.getByRole("button", { name: "blue" }));
+	fireEvent.click(screen.getByRole("button", { name: "Place a bet" }));
+	expect(await screen.findByRole("alert")).toHaveTextContent("Insufficient funds");
 });
 
 it("offers all four colours and lets the pick change before a bet is placed", () => {
@@ -42,7 +51,7 @@ it("locks the bet button, colours and stake while a round is playing", () => {
 	useRoundStore.getState().startRound(makeRound());
 	render(<BottomBar onPlay={() => {}} />);
 
-	expect(screen.getByRole("button", { name: "Bet" })).toBeDisabled();
+	expect(screen.getByRole("button", { name: "Place a bet" })).toBeDisabled();
 	expect(screen.getByRole("button", { name: "red" })).toBeDisabled();
 	expect(screen.getByRole("button", { name: "increase bet" })).toBeDisabled();
 });
@@ -54,16 +63,19 @@ it("unlocks again once the round has been settled", () => {
 	render(<BottomBar onPlay={() => {}} />);
 
 	expect(screen.getByRole("button", { name: "green" })).toBeEnabled();
-	expect(screen.getByRole("button", { name: "Bet" })).toBeEnabled();
+	expect(screen.getByRole("button", { name: "Place a bet" })).toBeEnabled();
 });
 
-it("shows the stake as the total, and follows it as the stake changes", () => {
+it("shows the stake inside the bet button, and follows it as the stake changes", () => {
 	render(<BottomBar onPlay={() => {}} />);
-	expect(screen.getByText("Total bet")).toBeInTheDocument();
-	expect(screen.getAllByText("$1.00").length).toBeGreaterThan(0);
+	expect(screen.queryByText("Total bet")).not.toBeInTheDocument();
+	expect(screen.getByRole("button", { name: "Place a bet" })).not.toHaveTextContent("$");
+
+	act(() => useBetStore.setState({ colour: "red" }));
+	expect(screen.getByRole("button", { name: "Place a bet" })).toHaveTextContent("$1.00");
 
 	act(() => useBetStore.setState({ chip: 500 }));
-	expect(screen.getAllByText("$5.00").length).toBeGreaterThan(0);
+	expect(screen.getByRole("button", { name: "Place a bet" })).toHaveTextContent("$5.00");
 });
 
 it("opens the stake quick-select popup and picks a value from it", () => {
