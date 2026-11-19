@@ -59,6 +59,12 @@ const PlayButton = styled.button<{ $colour: Colour | null }>`
 	}
 `;
 
+const Label = styled.span`
+	white-space: pre-line;
+	text-align: center;
+	line-height: 1.4;
+`;
+
 const Amount = styled.span`
 	font: var(--font-display-sm);
 	font-variant-numeric: tabular-nums;
@@ -82,9 +88,9 @@ export const CallToActionSection = ({ disabled, onPlay }: CallToActionSectionPro
 
 	return (
 		<PlayButton type="button" aria-label="Place a bet" $colour={colour} disabled={disabled} onClick={onPlay}>
-			<span>{colour ? "Bet" : "Place a bet"}</span>
+			<Label>{colour ? "Bet" : "Place\nBet"}</Label>
 			{colour && <Amount>{formatMoney(chip, currency)}</Amount>}
-			<ColourName>{colour ?? " "}</ColourName>
+			{colour && <ColourName>{colour}</ColourName>}
 		</PlayButton>
 	);
 };
