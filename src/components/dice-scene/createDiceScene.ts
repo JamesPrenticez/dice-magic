@@ -150,8 +150,6 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 		camera.updateProjectionMatrix();
 	};
 
-	const logView = () => console.log("camera", { yaw, pitch, zoomLevel, position: camera.position.toArray() });
-
 	const resize = (width: number, height: number) => {
 		renderer.setSize(width, height, false);
 		camera.aspect = width / height;
@@ -167,17 +165,14 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 			yaw += dYaw;
 			pitch = Math.min(MAX_PITCH, Math.max(MIN_PITCH, pitch + dPitch));
 			placeCamera();
-			logView();
 		},
 		zoom(factor) {
 			zoomLevel = Math.min(1, Math.max(MIN_ZOOM, zoomLevel * factor));
 			placeCamera();
-			logView();
 		},
 		resetView() {
 			[yaw, pitch, zoomLevel] = [DEFAULT_YAW, DEFAULT_PITCH, DEFAULT_ZOOM];
 			placeCamera();
-			logView();
 		},
 		render(samples) {
 			samples.forEach((s, i) => {
