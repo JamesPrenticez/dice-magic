@@ -29,19 +29,23 @@ const Hint = styled.span`
 const Row = styled.div<{ $hint: boolean }>`
 	position: relative;
 	display: flex;
+	justify-content: center;
 	padding: var(--spacing-xs);
 	border: 0.2rem solid ${p => (p.$hint ? "var(--color-primary)" : "transparent")};
 	border-radius: 2rem;
 	box-shadow: ${p => (p.$hint ? "0 0 1.2rem color-mix(in srgb, var(--color-primary) 60%, transparent)" : "none")};
+	margin-top: var(--spacing-lg);
 	grid-area: colours;
-	gap: var(--spacing-xs);
+	gap: var(--spacing-md);
 	pointer-events: auto;
 `;
 
 const Swatch = styled.button<{ $colour: Colour }>`
 	flex: 1 1 0;
-	min-width: 4.4rem;
-	min-height: 3.6rem;
+	align-self: center;
+	min-width: 0;
+	max-width: 4.4rem;
+	aspect-ratio: 1;
 	padding: 0;
 	border: var(--border-thickness) solid transparent;
 	border-radius: 50%;
@@ -49,8 +53,7 @@ const Swatch = styled.button<{ $colour: Colour }>`
 	cursor: pointer;
 
 	@media ${breakpoint.mobileLandscape} {
-		min-width: 3.2rem;
-		min-height: 3.2rem;
+		max-width: 3.2rem;
 	}
 
 	&[aria-pressed="true"] {
