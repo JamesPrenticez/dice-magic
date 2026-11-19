@@ -2,7 +2,7 @@ import styled, { keyframes } from "styled-components";
 
 import loadingBg from "@assets/images/loading-bg.webp";
 import loadingBgMobile from "@assets/images/loading-bg-mobile.webp";
-import titleImg from "@assets/images/title.png";
+import titleImg from "@assets/images/title.webp";
 import { GAME_TITLE } from "@constants/config";
 import { breakpoint } from "@utils/breakpoint";
 

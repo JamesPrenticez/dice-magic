@@ -89,6 +89,13 @@ describe("the replay timeline", () => {
 		expect(stageOf(playing(), at(1))).toBe("results");
 	});
 
+	it("starts the dice sooner when the round carries a shorter announcement", () => {
+		const solo = { ...playing(), announceMs: 500 };
+		expect(playbackSeconds(solo, 1_500)).toBe(0);
+		expect(stageOf(solo, 1_400)).toBe("announcing");
+		expect(stageOf(solo, 1_500)).toBe("playing");
+	});
+
 	it("ends when the last keyframe has played", () => {
 		expect(endsAt(playing())).toBe(at(1));
 	});
