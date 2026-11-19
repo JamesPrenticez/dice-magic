@@ -184,7 +184,7 @@ const Bar = styled.div`
 
 interface BottomBarProps {
 	/** Places (or replaces) the bet on the current round — see App.tsx. */
-	onPlay: () => void;
+	onPlay: () => void | Promise<void>;
 }
 
 /**

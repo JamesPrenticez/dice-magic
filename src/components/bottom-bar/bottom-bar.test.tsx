@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { ApiError } from "@api";
 import { useAudioStore } from "@stores/audioStore";
 import { useBetStore } from "@stores/betStore";
 import { useRoundStore } from "@stores/roundStore";
@@ -24,6 +25,14 @@ it("keeps the bet button off until a colour is picked, then calls onPlay when it
 
 	fireEvent.click(screen.getByRole("button", { name: "Place a bet" }));
 	expect(onPlay).toHaveBeenCalledOnce();
+});
+
+it("shows a tooltip on the bet button when the server refuses the bet for lack of funds", async () => {
+	const onPlay = vi.fn().mockRejectedValue(new ApiError(400, "ERR_IPB", "insufficient balance"));
+	render(<BottomBar onPlay={onPlay} />);
+	fireEvent.click(screen.getByRole("button", { name: "blue" }));
+	fireEvent.click(screen.getByRole("button", { name: "Place a bet" }));
+	expect(await screen.findByRole("alert")).toHaveTextContent("Insufficient funds");
 });
 
 it("offers all four colours and lets the pick change before a bet is placed", () => {

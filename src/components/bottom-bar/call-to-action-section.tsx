@@ -1,13 +1,16 @@
+import { useEffect, useState } from "react";
 import styled from "styled-components";
 
 import betButtonImg from "@assets/images/bet-button.webp";
 import { useBalanceStore } from "@stores/balanceStore";
 import { useBetStore } from "@stores/betStore";
 import type { Colour } from "@type/api";
+import { betErrorMessage } from "@utils/betErrorMessage";
 import { breakpoint } from "@utils/breakpoint";
 import { formatMoney } from "@utils/formatMoney";
 
 const PlayButton = styled.button<{ $colour: Colour | null }>`
+	position: relative;
 	pointer-events: auto;
 	display: flex;
 	align-items: center;
@@ -74,9 +77,47 @@ const ColourName = styled.span`
 	text-transform: capitalize;
 `;
 
+const ERROR_MS = 3000;
+
+const ErrorTip = styled.span`
+	position: absolute;
+	bottom: calc(100% + var(--spacing-xs));
+	left: 50%;
+	transform: translateX(-50%);
+	padding: var(--spacing-sm) var(--spacing-lg);
+	border: var(--border-thickness) solid var(--color-primary);
+	border-radius: 0.8rem;
+	background: var(--color-black);
+	color: var(--color-white);
+	font: var(--font-display-xxs);
+	white-space: nowrap;
+	pointer-events: none;
+
+	/* Arrow pointing down at the button: a gold triangle with a black one on top for the border. */
+	&::before,
+	&::after {
+		content: "";
+		position: absolute;
+		left: 50%;
+		transform: translateX(-50%);
+		border: 0.8rem solid transparent;
+	}
+
+	&::before {
+		top: 100%;
+		border-top-color: var(--color-primary);
+	}
+
+	&::after {
+		top: calc(100% - var(--border-thickness) - 0.1rem);
+		border-top-color: var(--color-black);
+	}
+`;
+
 interface CallToActionSectionProps {
 	disabled: boolean;
-	onPlay: () => void;
+	/** May reject (e.g. `ERR_IPB`); the reason is shown in a tooltip above the button. */
+	onPlay: () => void | Promise<void>;
 }
 
 /** The main button: place the bet, or — while betting is still open — replace it. */
@@ -84,9 +125,22 @@ export const CallToActionSection = ({ disabled, onPlay }: CallToActionSectionPro
 	const colour = useBetStore(s => s.colour);
 	const chip = useBetStore(s => s.chip);
 	const currency = useBalanceStore(s => s.currency) ?? "USD";
+	const [error, setError] = useState<string | null>(null);
+
+	useEffect(() => {
+		if (!error) return;
+		const timer = setTimeout(() => setError(null), ERROR_MS);
+		return () => clearTimeout(timer);
+	}, [error]);
+
+	const play = () => {
+		setError(null);
+		Promise.resolve(onPlay()).catch(err => setError(betErrorMessage(err)));
+	};
 
 	return (
-		<PlayButton type="button" aria-label="Place a bet" $colour={colour} disabled={disabled} onClick={onPlay}>
+		<PlayButton type="button" aria-label="Place a bet" $colour={colour} disabled={disabled} onClick={play}>
+			{error && <ErrorTip role="alert">{error}</ErrorTip>}
 			<Label>{colour ? "Bet" : "Place\nBet"}</Label>
 			{colour && <Amount>{formatMoney(chip, currency)}</Amount>}
 			{colour && <ColourName>{colour}</ColourName>}

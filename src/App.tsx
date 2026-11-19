@@ -58,8 +58,6 @@ export function App() {
 
 	const stage = useRoundStage();
 
-	const onPlay = () => placeBet().catch(console.error);
-
 	// SceneManager reconciles by key/type, not object identity, so rebuilding this each render is harmless.
 	const scenes: Record<GamePhase, ReactNode> = { loading: null, tutorial: null, game: null };
 
@@ -77,7 +75,7 @@ export function App() {
 			{phase === "loading" && <LoadingScreen progress={progress} />}
 
 			{phase === "game" && <RoundHud />}
-			{phase === "game" && <BottomBar onPlay={onPlay} />}
+			{phase === "game" && <BottomBar onPlay={placeBet} />}
 
 			{DEBUG && <DebugDock />}
 			{MODE_TOGGLE && <ModeSwitch />}
