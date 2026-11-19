@@ -1,5 +1,6 @@
 import styled from "styled-components";
 
+import betButtonImg from "@assets/images/bet-button.webp";
 import { useBalanceStore } from "@stores/balanceStore";
 import { useBetStore } from "@stores/betStore";
 import type { Colour } from "@type/api";
@@ -21,12 +22,10 @@ const PlayButton = styled.button<{ $colour: Colour | null }>`
 	/* Taller than the bar: negative margins let the button overhang it without growing it. */
 	margin-top: -3rem;
 	padding: 0;
-	/* Yellow face; the ring and glow take the picked die's colour. */
-	border: 0.5rem solid transparent;
+	/* The glow takes the picked die's colour. */
+	border: 0;
 	border-radius: 50%;
-	background:
-		radial-gradient(circle at 30% 30%, var(--color-primary-accent), var(--color-primary)) padding-box,
-		${p => (p.$colour ? `var(--gradient-dice-${p.$colour})` : "var(--color-primary-accent)")} border-box;
+	background: url(${betButtonImg}) center / contain no-repeat;
 	box-shadow: ${p => (p.$colour ? `0 0 2rem color-mix(in srgb, var(--color-dice-${p.$colour}) 75%, transparent)` : "none")};
 	color: var(--color-black);
 	transition: box-shadow 0.3s;
