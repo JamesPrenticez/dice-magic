@@ -1,4 +1,5 @@
-import styled from "styled-components";
+import { useEffect, useState } from "react";
+import styled, { keyframes } from "styled-components";
 
 import { GAME_MODE } from "@constants/config";
 import { useNow } from "@hooks/useNow";
@@ -12,6 +13,8 @@ import { betResult } from "@utils/playback";
 
 import { Dot } from "./Dot";
 import { Scoreboard } from "./Scoreboard";
+
+const PAYOUT_MS = 3000;
 
 const Hud = styled.div`
 	position: absolute;
@@ -84,31 +87,52 @@ const Line = styled.div`
 	}
 `;
 
-/* $win tints the banner: the primary colour for a win, the negative colour for a loss. */
-const Banner = styled(Line)<{ $win: boolean }>`
-	border: var(--border-thickness) solid ${p => (p.$win ? "var(--color-primary)" : "var(--color-negative)")};
-	box-shadow: 0 0 var(--spacing-md)
-		color-mix(in srgb, ${p => (p.$win ? "var(--color-primary)" : "var(--color-negative)")} 60%, transparent);
-	color: ${p => (p.$win ? "var(--color-primary)" : "var(--color-negative)")};
+/* Modelled on the roulette winner banner: a dark strip fading out at both edges, in and out over PAYOUT_MS. */
+const fadeInOut = keyframes`
+	0% {
+		opacity: 0;
+	}
+	50% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+	}
+`;
+
+/* Centred over the scene; a sibling of <Hud> because Hud's transform would trap a fixed child. */
+const PayoutBanner = styled.div<{ $win: boolean }>`
+	position: fixed;
+	top: 20dvh;
+	left: 0;
+	right: 0;
+	transform: translateY(-50%);
+	padding: var(--spacing-md) var(--spacing-xl);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	background: linear-gradient(
+		90deg,
+		transparent 0%,
+		color-mix(in srgb, var(--color-black) 85%, transparent) 52%,
+		transparent 100%
+	);
+	color: ${p => (p.$win ? "var(--color-green)" : "var(--color-negative)")};
 	font: var(--font-display-md);
+	font-weight: bold;
+	pointer-events: none;
+	user-select: none;
+	animation: ${fadeInOut} ${PAYOUT_MS}ms both;
 
 	@media ${breakpoint.tablet} {
+		top: 33.333dvh;
 		font: var(--font-display-lg);
 	}
 `;
 
-const PayoutBox = styled.div`
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--spacing-xs);
-`;
-
-const PayoutLabel = styled.span`
-	font: var(--font-text-sm);
-	letter-spacing: 0.15em;
-	text-transform: uppercase;
-	opacity: 0.8;
+const PayoutAmount = styled.span`
+	color: var(--color-white);
 `;
 
 /**
@@ -133,51 +157,60 @@ export function RoundHud() {
 	const winners = round?.dice.winners ?? [];
 	const result = round && betResult(round);
 
+	// The round whose payout has been on screen for PAYOUT_MS; a new round is never equal to it.
+	const [expiredRound, setExpiredRound] = useState<typeof round>(null);
+	const payoutShown = expiredRound !== round;
+	useEffect(() => {
+		if (stage !== "results") return;
+		const timer = setTimeout(() => setExpiredRound(round), PAYOUT_MS);
+		return () => clearTimeout(timer);
+	}, [round, stage]);
+
 	return (
-		<Hud>
-			{(stage !== "results" || !winners.length) && (
-				<Heading>
-					{betting && `Round ${shared.number} — betting closes in ${secondsLeft}s`}
-					{!round && !betting && "Pick a colour and place your bet"}
-					{stage === "announcing" && "Throwing order"}
-					{stage === "playing" && "The dice are rolling…"}
-					{stage === "results" && "No winner"}
-				</Heading>
-			)}
+		<>
+			<Hud>
+				{(stage !== "results" || !winners.length) && (
+					<Heading>
+						{betting && `Round ${shared.number} — betting closes in ${secondsLeft}s`}
+						{!round && !betting && "Pick a colour and place your bet"}
+						{stage === "announcing" && "Throwing order"}
+						{stage === "playing" && "The dice are rolling…"}
+						{stage === "results" && "No winner"}
+					</Heading>
+				)}
 
-			{round && stage === "announcing" && (
-				<Chips aria-label="Throwing order">
-					{round.dice.order.map(colour => (
-						<li key={colour}>
-							<Dot $colour={colour} /> <Cap>{colour}</Cap>
-						</li>
-					))}
-				</Chips>
-			)}
+				{round && stage === "announcing" && (
+					<Chips aria-label="Throwing order">
+						{round.dice.order.map(colour => (
+							<li key={colour}>
+								<Dot $colour={colour} /> <Cap>{colour}</Cap>
+							</li>
+						))}
+					</Chips>
+				)}
 
-			{betting && sharedBet && (
-				<Line>
-					Your bet: {money(sharedBet.stake)} on <Dot $colour={sharedBet.colour} /> <Cap>{sharedBet.colour}</Cap>
-				</Line>
-			)}
-			{round?.colour && round.stake && stage !== "results" && (
-				<Line>
-					Your bet: {money(round.stake)} on <Dot $colour={round.colour} /> <Cap>{round.colour}</Cap>
-				</Line>
-			)}
-			{round && !round.colour && stage !== "results" && <Line>You are watching this round</Line>}
-			{round && result && stage === "results" && (
-				<PayoutBox>
-					<PayoutLabel>Payout</PayoutLabel>
-					<Banner $win={result === "won"} role="status">
-						{result === "won" && `You won ${money(round.payout ?? "0.00")}`}
-						{result === "lost" && "No win"}
-						{result === "refunded" && `Stake refunded ${money(round.payout ?? "0.00")}`}
-					</Banner>
-				</PayoutBox>
-			)}
+				{betting && sharedBet && (
+					<Line>
+						Your bet: {money(sharedBet.stake)} on <Dot $colour={sharedBet.colour} /> <Cap>{sharedBet.colour}</Cap>
+					</Line>
+				)}
+				{round?.colour && round.stake && stage !== "results" && (
+					<Line>
+						Your bet: {money(round.stake)} on <Dot $colour={round.colour} /> <Cap>{round.colour}</Cap>
+					</Line>
+				)}
+				{round && !round.colour && stage !== "results" && <Line>You are watching this round</Line>}
+				{round && stage === "results" && <Scoreboard outcome={round.dice} />}
+			</Hud>
 
-			{round && stage === "results" && <Scoreboard outcome={round.dice} />}
-		</Hud>
+			{round && result && stage === "results" && payoutShown && (
+				<PayoutBanner $win={result === "won"} role="status">
+					{result === "won" && "Winner"}
+					{result === "lost" && "No win"}
+					{result === "refunded" && "Stake refunded"}
+					{result !== "lost" && <PayoutAmount> {money(round.payout ?? "0.00")}</PayoutAmount>}
+				</PayoutBanner>
+			)}
+		</>
 	);
 }

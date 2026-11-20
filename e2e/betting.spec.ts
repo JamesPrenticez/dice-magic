@@ -28,7 +28,7 @@ test("a winning bet takes the stake at once, then pays the book's payout when th
 
 	// Results: the forced winner, the scoreboard, and the payout paid into the balance.
 	await expect(page.getByRole("status")).toBeVisible({ timeout: 30_000 });
-	await expect(page.getByRole("status")).toHaveText("You won $3.80");
+	await expect(page.getByRole("status")).toHaveText("Winner $3.80");
 	const scores = page.getByRole("table", { name: "Scores" });
 	await expect(scores.getByRole("row")).toHaveCount(5);
 	await expect(scores.getByRole("row", { name: /red/ })).toContainText("★");
@@ -59,7 +59,7 @@ test("a second bet goes in once the first round has played out", async ({ page }
 
 	await placeBet(page, "red");
 	await expect(page.getByText("The dice are rolling…")).toBeVisible({ timeout: 15_000 });
-	await expect(page.getByRole("status")).toHaveText("You won $3.80", { timeout: 45_000 });
+	await expect(page.getByRole("status")).toHaveText("Winner $3.80", { timeout: 45_000 });
 	await expect.poll(() => balance(page), { timeout: 15_000 }).toBeCloseTo(before + 2 * 2.8, 2);
 });
 
@@ -75,6 +75,6 @@ test("reloading mid-round resumes the round and still pays it", async ({ page })
 	// The server still holds the unpaid win, so the replay starts again and the round is settled at its end.
 	await expect(page.getByText("Throwing order")).toBeVisible({ timeout: 15_000 });
 	await expect(page.getByRole("status")).toBeVisible({ timeout: 45_000 });
-	await expect(page.getByRole("status")).toHaveText("You won $3.80");
+	await expect(page.getByRole("status")).toHaveText("Winner $3.80");
 	await expect.poll(() => balance(page), { timeout: 15_000 }).toBeCloseTo(before - 1 + 3.8, 2);
 });
