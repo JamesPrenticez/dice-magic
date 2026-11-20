@@ -10,7 +10,7 @@ vi.mock("@api", () => ({ initSession: () => new Promise(() => {}) }));
 vi.mock("@utils/loadAssets", () => ({ loadBootAssets: () => Promise.resolve({}) }));
 
 beforeEach(() => {
-	useGameStore.setState({ phase: "loading" });
+	useGameStore.setState({ phase: "loading", skipTutorial: false });
 });
 
 /** A fake <Application> whose ticker fires addOnce callbacks synchronously. */
@@ -40,7 +40,24 @@ it("does not advance while only the asset load has resolved", async () => {
 	expect(useGameStore.getState().phase).toBe("loading");
 });
 
-it("advances straight to game once both the asset load and a frame are ready", async () => {
+it("advances to the tutorial once both the asset load and a frame are ready", async () => {
+	const { result } = renderHook(() => useGameBootstrap());
+
+	act(() => {
+		result.current.onInit(fakeApp());
+	});
+	expect(useGameStore.getState().phase).toBe("loading");
+
+	await act(async () => {
+		await Promise.resolve();
+		await Promise.resolve();
+	});
+
+	expect(useGameStore.getState().phase).toBe("tutorial");
+});
+
+it("goes straight to game when the tutorial is skipped", async () => {
+	useGameStore.setState({ skipTutorial: true });
 	const { result } = renderHook(() => useGameBootstrap());
 
 	act(() => {

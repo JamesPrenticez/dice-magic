@@ -13,7 +13,12 @@ export default defineConfig({
 	reporter: "html",
 	use: {
 		baseURL: "http://localhost:4200",
-		trace: "on-first-retry"
+		trace: "on-first-retry",
+		// Skip the tutorial so every spec lands in the game; tutorial.spec.ts opts back in.
+		storageState: {
+			cookies: [],
+			origins: [{ origin: "http://localhost:4200", localStorage: [{ name: "dice-magic.skipTutorial", value: "true" }] }]
+		}
 	},
 	webServer: {
 		command: "pnpm dev",

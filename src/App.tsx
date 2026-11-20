@@ -15,6 +15,7 @@ import { SceneManager } from "@components/scene-manager/SceneManager";
 import { AudioSync } from "@components/system/AudioSync";
 import { placeBet } from "@components/system/roundController";
 import { StoreSync } from "@components/system/StoreSync";
+import { Tutorial } from "@components/tutorial";
 import { DEBUG, MODE_TOGGLE } from "@constants/config";
 import { useGameBootstrap } from "@hooks/useGameBootstrap";
 import { useRoundStage } from "@hooks/useRoundStage";
@@ -71,7 +72,7 @@ export function App() {
 	const scenes: Record<GamePhase, ReactNode> = { loading: null, tutorial: null, game: null };
 
 	return (
-		<Root $game={phase === "game"}>
+		<Root $game={phase !== "loading"}>
 			<Canvas backgroundAlpha={0} resizeTo={window} resolution={window.devicePixelRatio} autoDensity onInit={onInit}>
 				<SceneManager activeKey={phase} scenes={scenes} />
 			</Canvas>
@@ -82,6 +83,8 @@ export function App() {
 			<AudioSync playing={stage === "announcing" || stage === "playing"} resultOpen={stage === "results"} />
 
 			{phase === "loading" && <LoadingScreen progress={progress} />}
+
+			{phase === "tutorial" && <Tutorial />}
 
 			{phase === "game" && !uiHidden && <RoundHud />}
 			{phase === "game" && !uiHidden && <BottomBar onPlay={placeBet} />}

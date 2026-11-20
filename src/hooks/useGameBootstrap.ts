@@ -8,7 +8,7 @@ import { useGameStore } from "@stores/gameStore";
 import { loadBootAssets } from "@utils/loadAssets";
 
 /**
- * Drives the loading → game transition (docs/ARCHITECTURE.md §18): advance only once
+ * Drives the loading → tutorial (or straight to game when skipped) transition (docs/ARCHITECTURE.md §18): advance only once
  * every boot asset has loaded and Pixi has rendered its first frame.
  * Returns the onInit handler to pass to <Application> and the 0–1 load progress.
  */
@@ -36,7 +36,7 @@ export function useGameBootstrap() {
 	}, []);
 
 	useEffect(() => {
-		if (assetsLoaded && frameRendered) setPhase("game");
+		if (assetsLoaded && frameRendered) setPhase(useGameStore.getState().skipTutorial ? "game" : "tutorial");
 	}, [assetsLoaded, frameRendered, setPhase]);
 
 	const onInit = useCallback((app: Application) => {
