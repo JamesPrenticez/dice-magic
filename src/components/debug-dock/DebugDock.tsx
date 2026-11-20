@@ -60,7 +60,7 @@ const Field = styled(Input)`
  * winning colour, reset every wallet, drop the session. It starts closed so it stays out of the way of the HUD.
  * Extend it with the game's own server-side overrides (docs/NEW_GAME.md).
  */
-export function DebugDock() {
+export function DebugDock({ onHideUi }: { onHideUi: () => void }) {
 	const [open, setOpen] = useState(false);
 	const [amount, setAmount] = useState("100.00");
 	const [winner, setWinner] = useState("");
@@ -98,6 +98,7 @@ export function DebugDock() {
 							Force
 						</Button>
 					</Row>
+					<Button onClick={onHideUi}>Hide UI (Esc to restore)</Button>
 					<Button onClick={() => run(resetDevBalance, "balance reset")}>Reset balance</Button>
 					<Button onClick={() => run(resetDevSession, "session reset")}>Reset session</Button>
 				</Panel>

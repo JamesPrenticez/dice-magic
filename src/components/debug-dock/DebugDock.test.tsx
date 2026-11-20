@@ -20,12 +20,12 @@ beforeEach(() => {
 });
 
 const openMenu = () => {
-	render(<DebugDock />);
+	render(<DebugDock onHideUi={vi.fn()} />);
 	fireEvent.click(screen.getByRole("button", { name: "Debug" }));
 };
 
 it("starts closed, out of the way of the HUD, and opens and closes from its button", () => {
-	render(<DebugDock />);
+	render(<DebugDock onHideUi={vi.fn()} />);
 	const toggle = screen.getByRole("button", { name: "Debug" });
 	expect(toggle).toHaveAttribute("aria-expanded", "false");
 	expect(screen.queryByRole("group", { name: "Debug menu" })).not.toBeInTheDocument();

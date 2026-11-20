@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Application, extend } from "@pixi/react";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import styled from "styled-components";
@@ -58,6 +58,15 @@ export function App() {
 
 	const stage = useRoundStage();
 
+	// Debug "Hide UI": clean screenshots of the board. Esc brings the UI back.
+	const [uiHidden, setUiHidden] = useState(false);
+	useEffect(() => {
+		if (!uiHidden) return;
+		const restore = (e: KeyboardEvent) => e.key === "Escape" && setUiHidden(false);
+		window.addEventListener("keydown", restore);
+		return () => window.removeEventListener("keydown", restore);
+	}, [uiHidden]);
+
 	// SceneManager reconciles by key/type, not object identity, so rebuilding this each render is harmless.
 	const scenes: Record<GamePhase, ReactNode> = { loading: null, tutorial: null, game: null };
 
@@ -74,11 +83,11 @@ export function App() {
 
 			{phase === "loading" && <LoadingScreen progress={progress} />}
 
-			{phase === "game" && <RoundHud />}
-			{phase === "game" && <BottomBar onPlay={placeBet} />}
+			{phase === "game" && !uiHidden && <RoundHud />}
+			{phase === "game" && !uiHidden && <BottomBar onPlay={placeBet} />}
 
-			{DEBUG && <DebugDock />}
-			{MODE_TOGGLE && <ModeSwitch />}
+			{DEBUG && !uiHidden && <DebugDock onHideUi={() => setUiHidden(true)} />}
+			{MODE_TOGGLE && !uiHidden && <ModeSwitch />}
 		</Root>
 	);
 }
