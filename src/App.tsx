@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Application, extend } from "@pixi/react";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import styled from "styled-components";
@@ -10,6 +10,7 @@ import { DebugDock } from "@components/debug-dock";
 import { DiceScene } from "@components/dice-scene";
 import { LoadingScreen } from "@components/loading-screen";
 import { ModeSwitch } from "@components/mode-switch";
+import { ReplayOverlay, ReplayScreen } from "@components/replay";
 import { RoundHud } from "@components/round-hud";
 import { SceneManager } from "@components/scene-manager/SceneManager";
 import { AudioSync } from "@components/system/AudioSync";
@@ -21,6 +22,7 @@ import { useGameBootstrap } from "@hooks/useGameBootstrap";
 import { useRoundStage } from "@hooks/useRoundStage";
 import { type GamePhase, useGameStore } from "@stores/gameStore";
 import { breakpoint } from "@utils/breakpoint";
+import { REPLAY } from "@utils/replay";
 
 const Root = styled.div<{ $game: boolean }>`
 	position: relative;
@@ -59,6 +61,10 @@ export function App() {
 
 	const stage = useRoundStage();
 
+	// The last round's replay, opened from the menu over the live game.
+	const [replayOpen, setReplayOpen] = useState(false);
+	const closeReplay = useCallback(() => setReplayOpen(false), []);
+
 	// Debug "Hide UI": clean screenshots of the board. Esc brings the UI back.
 	const [uiHidden, setUiHidden] = useState(false);
 	useEffect(() => {
@@ -79,18 +85,23 @@ export function App() {
 
 			{phase === "game" && <DiceScene />}
 
-			<StoreSync />
+			{/* A replay has no session or wallet, so nothing settles, syncs or listens. */}
+			{!REPLAY && <StoreSync />}
 			<AudioSync playing={stage === "announcing" || stage === "playing"} resultOpen={stage === "results"} />
 
 			{phase === "loading" && <LoadingScreen progress={progress} />}
 
 			{phase === "tutorial" && <Tutorial />}
 
-			{phase === "game" && !uiHidden && <RoundHud />}
-			{phase === "game" && !uiHidden && <BottomBar onPlay={placeBet} />}
+			{phase === "game" && REPLAY && <ReplayScreen params={REPLAY} />}
+			{phase === "game" && !REPLAY && replayOpen && <ReplayOverlay onClose={closeReplay} />}
+			{phase === "game" && !REPLAY && !replayOpen && !uiHidden && <RoundHud />}
+			{phase === "game" && !REPLAY && !replayOpen && !uiHidden && (
+				<BottomBar onPlay={placeBet} onOpenReplay={() => setReplayOpen(true)} />
+			)}
 
-			{DEBUG && !uiHidden && <DebugDock onHideUi={() => setUiHidden(true)} />}
-			{MODE_TOGGLE && !uiHidden && <ModeSwitch />}
+			{DEBUG && !REPLAY && !uiHidden && <DebugDock onHideUi={() => setUiHidden(true)} />}
+			{MODE_TOGGLE && !REPLAY && !uiHidden && <ModeSwitch />}
 		</Root>
 	);
 }

@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { type Book, pickBook } from "../books.ts";
+import { type Book, getBook, pickBook } from "../books.ts";
 import { config } from "../config.ts";
 import { getForcedOutcome, onDebugReset } from "../debug-state.ts";
 import { HttpError, route } from "../http.ts";
@@ -150,6 +150,20 @@ route("POST", "/bet/event", ctx => {
 	if (typeof event !== "string") throw rgsError(400, "ERR_VAL", "event must be a string");
 	round.event = event;
 	return { event };
+});
+
+// Bet replay (Stake's approval guideline "Game replay"): one finished round by its simulation id, with no session so a
+// replay link can be shared. `game` and `version` are accepted as given - this mock hosts a single game. An unknown
+// mode or event is a plain 404 with no body, as the real RGS answers.
+route("GET", "/bet/replay/:game/:version/:mode/:event", ctx => {
+	const { mode, event } = ctx.params;
+	const found =
+		COLOURS.includes(mode as Colour) && /^\d+$/.test(event) ? getBook(config.dataDir, mode, Number(event)) : null;
+	if (!found) {
+		ctx.res.writeHead(404).end();
+		return;
+	}
+	return { payoutMultiplier: found.book.payoutMultiplier / 100, costMultiplier: found.cost, state: found.book.events };
 });
 
 /** Test/debug hook: forget every unfinished round (reset-session wipes the sessions they belong to). */

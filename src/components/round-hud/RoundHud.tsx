@@ -139,11 +139,13 @@ const PayoutAmount = styled.span`
  * The round's status in words: the announced throwing order, the dice rolling, then the winner — plus the player's own
  * bet and, once the dice have settled, how it came out. Everything shown is the server's word from roundStore; the
  * only thing computed here is where the replay is on the local clock. The per-die scores sit in <Scoreboard>.
+ * `currency` overrides the session's, for a bet replay that has no session.
  */
-export function RoundHud() {
+export function RoundHud({ currency: currencyOverride }: { currency?: string }) {
 	const round = useRoundStore(s => s.round);
 	const stage = useRoundStage();
-	const currency = useBalanceStore(s => s.currency) ?? "USD";
+	const sessionCurrency = useBalanceStore(s => s.currency);
+	const currency = currencyOverride ?? sessionCurrency ?? "USD";
 
 	// Multi mode: the shared round's betting window, on the server's clock (only ever set in `multi`).
 	const shared = useSharedRoundStore(s => s.round);

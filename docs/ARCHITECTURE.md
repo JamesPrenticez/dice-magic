@@ -321,3 +321,13 @@ the fixed start positions. `server/src/books.ts` picks by weight; the odds live 
 Run `pnpm math:setup` once (Python venv in `math/env`), then `pnpm math:rounds` and `pnpm math:books` to regenerate `server/data/`. The server never edits a published book or table; a physics
 change is a new `PHYSICS_Vn` and a regenerated set. Dice collisions are part of the simulation that makes the books,
 so every replayed round shows real collisions.
+
+## 43. Bet replay
+
+Stake requires every game to support bet replay (approval guideline "Game replay"; see its page under `stake-engine.com/docs/approval-guidelines/`). Stake opens a finished round with `?replay=true&game=&version=&mode=&event=&rgs_url=` and optional `amount`, `currency`, `lang`; `event` is the book's simulation id. `readReplayParams` (`utils/replay.ts`) reads it once at load into `REPLAY`; a missing or invalid `amount` or `currency` falls back to `1.00` / `USD`, and a replay missing a required param still shows an error rather than falling through to play.
+
+In replay mode there is no session: `useGameBootstrap` skips `initSession` and the tutorial, `StoreSync` is not mounted (nothing settles, syncs or listens), and `<ReplayScreen>` replaces the bottom bar, so no control can start normal play. `getReplay` calls `GET /bet/replay/{game}/{version}/{mode}/{event}` (no `sessionID`; returns `{ payoutMultiplier, costMultiplier, state }`, a plain 404 for an unknown event) and builds the same `Round` a live bet deals, with `payout = amount x payoutMultiplier` and `active: false`, so the scene, `<RoundHud>` and playback are unchanged. The mock serves the route from `books.ts` `getBook`; to try one locally open `/?replay=true&game=dice-magic&version=1&mode=red&event=0&amount=1000000`.
+
+The same screen opens in game from the menu (the bottom bar's menu button, "Replay last round"): `<ReplayOverlay>` builds the replay coordinates from the round just played (`Round.simId` is the book's id, kept from the `diceRound` event; `game` and `version` come from the `/{GameID}/{GameVersion}/` path Stake hosts the game under, else `GAME_ID` and `1`) and renders `<ReplayScreen onClose>`, so it fetches through `/bet/replay` exactly as a launched replay does. The live round is put aside in `roundStore` and the arena emptied while it plays, and put back untouched on close. The menu only offers it once a round has finished and has a `simId`, so it never replaces a round in play (a shared round has none).
+
+Not done: `lang` (the game has no localisation), the social-mode wording rules (the jurisdiction page needs a Stake login), and the cost shown for a mode whose `costMultiplier` is not 1 has only been exercised in unit tests.

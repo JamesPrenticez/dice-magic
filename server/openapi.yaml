@@ -245,6 +245,36 @@ paths:
                   event: { type: string }
         "400":
           $ref: "#/components/responses/RgsError"
+  /bet/replay/{game}/{version}/{mode}/{event}:
+    get:
+      tags: [wallet]
+      summary: Replay a finished round by its simulation id
+      description: >
+        Stake's bet replay (approval guideline "Game replay"). Needs no session, so a replay link can be shared. `event`
+        is the simulation id, which is the diceRound event's `id`. This mock hosts one game, so `game` and `version` are
+        accepted as given. An unknown mode or event is a plain 404 with no body.
+      parameters:
+        - { name: game, in: path, required: true, schema: { type: string } }
+        - { name: version, in: path, required: true, schema: { type: string } }
+        - { name: mode, in: path, required: true, schema: { $ref: "#/components/schemas/Colour" } }
+        - { name: event, in: path, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        "200":
+          description: The round's multipliers and its book events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payoutMultiplier, costMultiplier, state]
+                properties:
+                  payoutMultiplier: { type: number, example: 3.8, description: Multiplier for the total payout. }
+                  costMultiplier: { type: number, example: 1, description: Multiplier for the bet's cost. }
+                  state:
+                    type: array
+                    description: The book's events, as in RgsRound.state.
+                    items: { type: object }
+        "404":
+          description: Unknown mode or event (no body)
   /api/game/balance:
     get:
       tags: [game]

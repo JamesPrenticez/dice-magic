@@ -121,6 +121,16 @@ export interface BalanceResponse {
 	balance: RgsBalance;
 }
 
+/** GET /bet/replay/{game}/{version}/{mode}/{event}: a finished round by its simulation id. Needs no session. */
+export interface RgsReplay {
+	/** Decimal: 3.8 is 3.8x the stake. */
+	payoutMultiplier: number;
+	/** A bet costs this times the stake. */
+	costMultiplier: number;
+	/** The book's events; omitted when the event has none. */
+	state?: RgsEvent[];
+}
+
 // --- What the rest of the client sees ---
 
 /** POST /api/session — the dev mock's launch; its token is the RGS sessionID. Production gets `sessionID` in the URL. */
@@ -135,6 +145,8 @@ export interface SessionResponse {
  *  round they did not bet on (multi mode); a single-player round always has them. */
 export interface Round {
 	betId?: string;
+	/** The book's simulation id: what a bet replay names as its `event`. Absent for a shared (multi) round. */
+	simId?: number;
 	/** The colour the player bet on. */
 	colour?: Colour;
 	/** Decimal string. */
@@ -144,6 +156,12 @@ export interface Round {
 	/** Still has to be ended to pay out. */
 	active: boolean;
 	dice: DiceRound;
+}
+
+/** A round fetched for bet replay: the round to play, plus the multipliers its cost and payout come from. */
+export interface ReplayRound extends Round {
+	costMultiplier: number;
+	payoutMultiplier: number;
 }
 
 export interface Balance {

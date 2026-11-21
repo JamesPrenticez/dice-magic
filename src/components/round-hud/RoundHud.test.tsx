@@ -92,6 +92,13 @@ it("refunds the stake when every die was eliminated", () => {
 	expect(screen.getByRole("status")).toHaveTextContent("Stake refunded $2.00");
 });
 
+it("shows money in the currency it is given, over the session's, for a replay with no session", () => {
+	useRoundStore.setState({ round: round(["red"]) });
+	render(<RoundHud currency="EUR" />);
+
+	expect(screen.getByText(/Your bet: €2\.00 on/)).toBeInTheDocument();
+});
+
 it("shows an eliminated die as out in the scoreboard", () => {
 	clock.now = afterReplay;
 	useRoundStore.setState({ round: round(["blue"], { payout: "0.00" }, ["red"]) });

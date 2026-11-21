@@ -24,6 +24,8 @@ interface Mode {
 	/** cumulative[i] = sum of the weights of books 0..i. */
 	cumulative: number[];
 	multipliers: number[];
+	/** The mode's cost multiplier from index.json: a bet costs this times the stake. */
+	cost: number;
 }
 
 // ponytail: one resident mode, ~0.3 s reload when the colour changes; keep more modes if memory allows.
@@ -31,7 +33,7 @@ const modes = new Map<string, Mode>();
 
 function loadMode(dir: string, name: string): Mode {
 	const index = JSON.parse(readFileSync(join(dir, "index.json"), "utf8")) as {
-		modes: { name: string; events: string; weights: string }[];
+		modes: { name: string; cost?: number; events: string; weights: string }[];
 	};
 	const entry = index.modes.find(m => m.name === name);
 	if (!entry) throw new Error(`No bet mode "${name}" in ${dir}/index.json`);
@@ -62,21 +64,33 @@ function loadMode(dir: string, name: string): Mode {
 		multipliers.push(payout);
 	}
 	if (ids.length !== starts.length) throw new Error(`${name}: ${ids.length} weights but ${starts.length} books`);
-	return { text, starts, ends, ids, cumulative, multipliers };
+	return { text, starts, ends, ids, cumulative, multipliers, cost: entry.cost ?? 1 };
 }
 
 const bookAt = (m: Mode, i: number): Book => JSON.parse(m.text.toString("utf8", m.starts[i], m.ends[i])) as Book;
+
+function modeOf(dir: string, mode: string): Mode {
+	let m = modes.get(mode);
+	if (!m) {
+		modes.clear();
+		modes.set(mode, (m = loadMode(dir, mode)));
+	}
+	return m;
+}
+
+/** The book `id` (its simulation id, which a replay names as `event`) in `mode`, with the mode's cost multiplier; null if there is none. */
+export function getBook(dir: string, mode: string, id: number): { book: Book; cost: number } | null {
+	const m = modeOf(dir, mode);
+	const i = m.ids.indexOf(id);
+	return i === -1 ? null : { book: bookAt(m, i), cost: m.cost };
+}
 
 /**
  * Picks a book from `mode` at random, in proportion to its weight. With `accept`, keeps drawing until a book passes it
  * (dev-only forced outcomes); gives up after `attempts` draws and returns the last one.
  */
 export function pickBook(dir: string, mode: string, accept?: (book: Book) => boolean, attempts = 500): Book {
-	let m = modes.get(mode);
-	if (!m) {
-		modes.clear();
-		modes.set(mode, (m = loadMode(dir, mode)));
-	}
+	const m = modeOf(dir, mode);
 	const total = m.cumulative[m.cumulative.length - 1];
 	let book!: Book;
 	for (let i = 0; i < (accept ? attempts : 1); i++) {

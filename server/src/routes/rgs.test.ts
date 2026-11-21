@@ -15,7 +15,7 @@ import "./session.ts";
 import "./debug.ts";
 import "./rgs.ts";
 
-const { call, newSession } = startTestServer(3041);
+const { base, call, newSession } = startTestServer(3041);
 
 const rgs = (path: string, body: unknown) => call("POST", path, { body });
 const play = (sessionID: string, mode: string, amount: number | string = 1_000_000) =>
@@ -113,6 +113,25 @@ describe("wallet endpoints", () => {
 			const { json } = await play(id, "red");
 			assert.equal(json.round.payoutMultiplier, 3.8);
 			await rgs("/wallet/end-round", { sessionID: id });
+		}
+	});
+
+	test("bet replay returns a book by its simulation id, with no session", async () => {
+		useBooks([1, 1, 1]);
+		const win = await call("GET", "/bet/replay/any-game/1/red/0");
+		assert.equal(win.status, 200);
+		assert.equal(win.json.payoutMultiplier, 3.8);
+		assert.equal(win.json.costMultiplier, 1);
+		assert.deepEqual(win.json.state, [{ index: 0, type: "diceRound", winners: ["red"] }]);
+		assert.equal((await call("GET", "/bet/replay/any-game/1/green/0")).json.payoutMultiplier, 0);
+		assert.equal((await call("GET", "/bet/replay/any-game/1/blue/1")).json.payoutMultiplier, 1);
+	});
+
+	test("bet replay of an unknown mode or event is a plain 404 with no body", async () => {
+		for (const path of ["/bet/replay/g/1/red/99", "/bet/replay/g/1/red/abc", "/bet/replay/g/1/gold/0"]) {
+			const res = await fetch(`${base}${path}`);
+			assert.equal(res.status, 404, path);
+			assert.equal(await res.text(), "", path);
 		}
 	});
 
