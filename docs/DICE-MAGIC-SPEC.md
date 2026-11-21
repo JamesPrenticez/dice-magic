@@ -483,7 +483,8 @@ Analyse:
 12. MVP exclusions
     To protect the seven-day deadline, the following are explicitly out of scope:
 
-- Multipliers.
+- Multipliers. (Superseded after the MVP scope was written: a winning die now pays more for a 20, the bullseye, or a
+  20 in the bullseye, which is the max win; see ARCHITECTURE §42.)
 - Cashout functionality.
 - Multiple betting selections.
 - Dynamic odds.

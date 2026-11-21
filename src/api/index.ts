@@ -9,6 +9,8 @@ import * as stake from "./stake";
 
 export { connectRounds } from "./multiplayer";
 export { ApiError, setOnSessionExpired } from "./shared";
+// Bet replay is Stake's RGS only (it needs no session, so there is no multi-mode equivalent).
+export { getReplay } from "./stake";
 
 const backend = GAME_MODE === "multi" ? multiplayer : stake;
 

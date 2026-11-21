@@ -10,9 +10,10 @@ import { config } from "./config.ts";
 import { clearOdds, type Odds } from "./odds.ts";
 import { COLOURS } from "./sim/config.ts";
 
-/** One book's round: the colours that won it. */
+/** One book's round: the colours that won it, and the bonus its paying die earned (a book says null for a plain win). */
 export interface FixtureRound {
 	winners: string[];
+	bonus?: string;
 }
 
 /** The fixture's own odds - a lone winner pays 3.8x, a tie splits it, nobody left refunds - not the game's. */
@@ -25,7 +26,7 @@ export function writeBooks(dir: string, rounds: FixtureRound[], weights: number[
 		const books = rounds.map((r, id) => ({
 			id,
 			payoutMultiplier: fixturePays(colour, r.winners),
-			events: [{ index: 0, type: "diceRound", winners: r.winners }]
+			events: [{ index: 0, type: "diceRound", winners: r.winners, bonus: r.bonus ?? null }]
 		}));
 		writeFileSync(
 			join(dir, `books_${colour}.jsonl.zst`),
@@ -40,8 +41,18 @@ export function writeBooks(dir: string, rounds: FixtureRound[], weights: number[
 	writeFileSync(join(dir, "index.json"), JSON.stringify({ modes }));
 }
 
-/** The payout table the SDK publishes as odds.json, with the fixture's own numbers (3.8x alone, split on a tie, 1x refund). */
-export const FIXTURE_ODDS: Odds = { refund: 1, win: { "1": 3.8, "2": 1.9, "3": 1.27, "4": 0.95 } };
+/** The payout table the SDK publishes as odds.json, with the fixture's own numbers (3.8x for a plain win, more for a 20,
+ *  the bullseye or both, split on a tie, 1x refund) - not the game's, which the rules test checks against the real file. */
+export const FIXTURE_ODDS: Odds = {
+	refund: 1,
+	bullseyeRadius: 2,
+	win: {
+		base: { "1": 3.8, "2": 1.9, "3": 1.27, "4": 0.95 },
+		twenty: { "1": 6, "2": 3, "3": 2, "4": 1.5 },
+		bullseye: { "1": 8, "2": 4, "3": 2.67, "4": 2 },
+		max: { "1": 40, "2": 20, "3": 13.33, "4": 10 }
+	}
+};
 
 /** Points the server at a temp data dir holding only FIXTURE_ODDS, for tests that go through the singleton round loop. */
 export function useFixtureOdds(): void {

@@ -176,15 +176,19 @@ after the dice settle.
 
 Real HTTP service, no framework (`server/src/http.ts` is a small method+path router over `node:http`). It supports
 mock sessions and wallets, real betting and payout logic, weighted book selection from the SDK files, a **forced
-winning colour** (picks a book where it wins), **simulated latency and errors**, and a reset for balance and session.
+winning colour and/or bonus** (picks a book where it wins, or where its paying die earned a 20, the bullseye or the jackpot), **simulated latency and errors**, and a reset for balance and session.
 Development controls live under
 `/api/debug/*`, exist only outside production, and are reachable from the client's debug dock.
 
 ## 17. Deterministic development
 
 Outcomes are reproducible two ways: books are deterministic from a fixed master seed, so regenerating them yields
-identical files, and `POST /api/debug/force-outcome { winner }` makes the next pick come from books where that colour
-wins alone - a genuine physics result, pinned for a presentation test. The client contains no hidden
+identical files, and `POST /api/debug/force-outcome { winner?, bonus? }` makes the next pick come from books where that
+colour wins alone and/or the paying die earned that bonus (`twenty`, `bullseye` or `max`; on its own the bonus is the
+bettor's, so their colour must win it) - a genuine physics result, pinned for a presentation test. A bonus is about one
+book in a thousand, so forced picks scan every book in random order rather than redrawing by weight (a forced pick
+that nothing fits is refused before the stake is taken). Only the single-player books honour a bonus; the multiplayer
+round loop re-rolls physics and honours `winner` alone. The debug dock sets both from two drop-downs. The client contains no hidden
 development RNG.
 
 ## 18. Client state
@@ -261,6 +265,10 @@ The client holds **no** copy of the odds or the prices. Anything the player must
 from the server - a round carries its own `payout` - and the odds exist only in the SDK output. If a game mirrors a
 roster (symbols, names, art) by hand, a server test should fail when the two drift apart.
 
+The one exception is the game info screen (`components/game-info`): Stake requires the rules, RTP, payouts and max win as front-end text, and the RGS has no endpoint for them, so `constants/rules.ts` mirrors the published odds by hand. It is display-only (nothing is ever priced from it), and `server/src/rules.test.ts` fails if it drifts from `odds.json` or the lookup tables, including each colour's measured RTP.
+
+Its pictures come in three kinds. The screenshots (`src/assets/game-info/*.webp`: the three round steps, the numbered controls on a wide and a narrow screen, the replay panel) are captured from the real game, so regenerate them when the bottom bar, scoreboard or replay panel changes: `CAPTURE=1 pnpm exec playwright test capture-game-info --project=desktop-chrome`. The diagrams (scoring, elimination, the paytable icons, the bet mode dice) are vector, in `components/game-info/diagrams.tsx`. Drawn art goes in `src/assets/game-info/art/` and replaces its vector stand-in with no code change: `banner.webp`, `max-win.webp`, and `die-red.webp`, `die-green.webp`, `die-blue.webp`, `die-purple.webp`.
+
 ## 38. Rendering split
 
 `App.tsx` mounts exactly **one** Pixi `<Application>` (`@pixi/react`) as the shell for loading and boot assets, and the
@@ -315,9 +323,27 @@ generate-rounds.ts (PHYSICS_V1, fixed master seed) → rounds.jsonl → math/gam
 
 Four bet modes, one per colour, `cost: 1.0`. A book is `{ id, events, payoutMultiplier }` (integer, 100 = 1.0x) and
 `events` are the round's keyframes and per-die results. The lookup table is `simId, weight, payoutMultiplier` (the
-payout must equal the book's). RTP is set through the weights, per colour: `run.py` scales the paying rounds' weights in closed form to hit 95%
-(this game has one win band, so the SDK's Rust optimiser isn't needed), which also absorbs any positional bias between
-the fixed start positions. `server/src/books.ts` picks by weight; the odds live in `math/games/dice_magic/game_config.py`.
+payout must equal the book's). A winning die pays by what it earned: a plain win, a win on a 20, a win within
+`BULLSEYE_RADIUS_CM` of the centre (the bullseye), or a 20 inside the bullseye, which is the max win (the tier is
+`tier_of` in `gamestate.py`; tied winners split their die's payout; every die eliminated refunds). The book's `diceRound`
+event carries a `bonus` for the paying die so the screen can announce it. RTP is set through the weights, per colour:
+`run.py` solves two factors in closed form, one on the plain paying rounds and one on the max-win rounds, so that every
+colour has exactly the target RTP (Stake requires 96.0% to 96.7%; the game aims at 96.3%) **and** wins exactly one round
+in four. One factor on every paying round would hit the RTP but skew a colour's win chance, because the few max-win
+rounds fall unevenly between colours in a fixed sample. `server/src/books.ts` picks by weight; the odds live in
+`math/games/dice_magic/game_config.py`, and the multiplayer server pays from the table `run.py` publishes as `odds.json`.
+The plain win is solved so the sample's natural RTP is already close to the target (so the factors stay near 1); change
+any multiplier, regenerate, and `server/src/rules.test.ts` fails until `src/constants/rules.ts` says the same.
 Run `pnpm math:setup` once (Python venv in `math/env`), then `pnpm math:rounds` and `pnpm math:books` to regenerate `server/data/`. The server never edits a published book or table; a physics
 change is a new `PHYSICS_Vn` and a regenerated set. Dice collisions are part of the simulation that makes the books,
 so every replayed round shows real collisions.
+
+## 43. Bet replay
+
+Stake requires every game to support bet replay (approval guideline "Game replay"; see its page under `stake-engine.com/docs/approval-guidelines/`). Stake opens a finished round with `?replay=true&game=&version=&mode=&event=&rgs_url=` and optional `amount`, `currency`, `lang`; `event` is the book's simulation id. `readReplayParams` (`utils/replay.ts`) reads it once at load into `REPLAY`; a missing or invalid `amount` or `currency` falls back to `1.00` / `USD`, and a replay missing a required param still shows an error rather than falling through to play.
+
+In replay mode there is no session: `useGameBootstrap` skips `initSession` and the tutorial, `StoreSync` is not mounted (nothing settles, syncs or listens), and `<ReplayScreen>` replaces the bottom bar, so no control can start normal play. `getReplay` calls `GET /bet/replay/{game}/{version}/{mode}/{event}` (no `sessionID`; returns `{ payoutMultiplier, costMultiplier, state }`, a plain 404 for an unknown event) and builds the same `Round` a live bet deals, with `payout = amount x payoutMultiplier` and `active: false`, so the scene, `<RoundHud>` and playback are unchanged. The mock serves the route from `books.ts` `getBook`; to try one locally open `/?replay=true&game=dice-magic&version=1&mode=red&event=0&amount=1000000`.
+
+The same screen opens in game from the menu (the bottom bar's menu button, "Replay last round"): `<ReplayOverlay>` builds the replay coordinates from the round just played (`Round.simId` is the book's id, kept from the `diceRound` event; `game` and `version` come from the `/{GameID}/{GameVersion}/` path Stake hosts the game under, else `GAME_ID` and `1`) and renders `<ReplayScreen onClose>`, so it fetches through `/bet/replay` exactly as a launched replay does. The live round is put aside in `roundStore` and the arena emptied while it plays, and put back untouched on close. The menu only offers it once a round has finished and has a `simId`, so it never replaces a round in play (a shared round has none).
+
+Not done: `lang` (the game has no localisation), the social-mode wording rules (the jurisdiction page needs a Stake login), and the cost shown for a mode whose `costMultiplier` is not 1 has only been exercised in unit tests.

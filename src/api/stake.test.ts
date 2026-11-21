@@ -161,9 +161,11 @@ describe("the round", () => {
 
 		expect(round).toEqual({
 			betId: "bet-1",
+			simId: 7,
 			colour: "red",
 			stake: "1.00",
 			payout: "3.80",
+			payoutMultiplier: 3.8,
 			active: true,
 			dice: {
 				version: "physics-v1",
@@ -265,5 +267,49 @@ describe("dev controls", () => {
 		expect(await api.addFunds("100.00")).toEqual({ balance: "1100.00", currency: "USD" });
 		expect(fetchMock.mock.calls[1][1].headers).toMatchObject({ authorization: "Bearer s1" });
 		expect(bodyOf(1)).toEqual({ amount: "100.00" });
+	});
+});
+
+describe("bet replay", () => {
+	const params = { game: "g-1", version: "1", mode: "red", event: "7", amount: 2_000_000, currency: "USD" };
+	const replayBody = { payoutMultiplier: 3.8, costMultiplier: 1, state: [diceEvent] };
+
+	it("fetches the round by its coordinates without a session, and prices it from the multiplier", async () => {
+		fetchMock.mockResolvedValueOnce(jsonRes(200, replayBody));
+		const round = await api.getReplay(params);
+
+		expect(urlOf(0)).toBe(`${BASE}/bet/replay/g-1/1/red/7`);
+		expect(fetchMock.mock.calls[0][1]).toEqual({ method: "GET" });
+		expect(round).toMatchObject({
+			colour: "red",
+			stake: "2.00",
+			payout: "7.60",
+			active: false,
+			costMultiplier: 1,
+			payoutMultiplier: 3.8
+		});
+		expect(round.dice.winners).toEqual(["red"]);
+	});
+
+	it("goes to the rgs_url Stake launched the replay with", async () => {
+		window.history.pushState({}, "", "/?replay=true&rgs_url=rgs.example.test");
+		fetchMock.mockResolvedValueOnce(jsonRes(200, replayBody));
+		await api.getReplay(params);
+		expect(urlOf(0)).toBe("https://rgs.example.test/bet/replay/g-1/1/red/7");
+	});
+
+	it("rejects a link with a missing coordinate or an unknown mode before asking the server", async () => {
+		for (const bad of [{ game: "" }, { version: "" }, { event: "" }, { mode: "gold" }, { mode: "" }]) {
+			await expect(api.getReplay({ ...params, ...bad })).rejects.toMatchObject({ code: "bad_replay" });
+		}
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("surfaces an unknown event (a bodyless 404) and an event with no state as errors", async () => {
+		fetchMock.mockResolvedValueOnce({ ok: false, status: 404, statusText: "Not Found", json: () => Promise.reject() });
+		await expect(api.getReplay(params)).rejects.toMatchObject({ status: 404 });
+
+		fetchMock.mockResolvedValueOnce(jsonRes(200, { payoutMultiplier: 0, costMultiplier: 1 }));
+		await expect(api.getReplay(params)).rejects.toMatchObject({ code: "bad_round" });
 	});
 });

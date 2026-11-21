@@ -6,6 +6,7 @@ import { recoverFromServer } from "@components/system/roundRecovery";
 import { pixiAppRef } from "@hooks/use-canvas-freeze";
 import { useGameStore } from "@stores/gameStore";
 import { loadBootAssets } from "@utils/loadAssets";
+import { REPLAY } from "@utils/replay";
 
 /**
  * Drives the loading → tutorial (or straight to game when skipped) transition (docs/ARCHITECTURE.md §18): advance only once
@@ -28,15 +29,18 @@ export function useGameBootstrap() {
 		};
 	}, []);
 
-	// Session + authoritative balance/round (§30); nothing else ever populates balanceStore.
+	// Session + authoritative balance/round (§30); nothing else ever populates balanceStore. A replay has no session.
 	useEffect(() => {
+		if (REPLAY) return;
 		initSession()
 			.then(recoverFromServer)
 			.catch(error => console.error("Error starting session:", error));
 	}, []);
 
 	useEffect(() => {
-		if (assetsLoaded && frameRendered) setPhase(useGameStore.getState().skipTutorial ? "game" : "tutorial");
+		if (assetsLoaded && frameRendered) {
+			setPhase(REPLAY || useGameStore.getState().skipTutorial ? "game" : "tutorial");
+		}
 	}, [assetsLoaded, frameRendered, setPhase]);
 
 	const onInit = useCallback((app: Application) => {

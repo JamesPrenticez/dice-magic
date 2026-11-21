@@ -3,11 +3,14 @@
 
 import { addFunds, forceOutcome, getBalance, resetBalance, resetSession } from "@api";
 import { useBalanceStore } from "@stores/balanceStore";
-import type { Colour } from "@type/api";
+import type { Bonus, Colour } from "@type/api";
 
-/** Re-rolls every round until `colour` wins alone; empty clears the override. */
-export async function forceWinner(colour: Colour | ""): Promise<void> {
-	await forceOutcome(colour ? { winner: colour } : {});
+/**
+ * Pins what the next rounds must be: a colour that wins alone, and/or a bonus the paying die must have earned (a 20,
+ * the bullseye, or the max win). With no colour the bonus is the bettor's own. Both empty clears the override.
+ */
+export async function forceRound(winner: Colour | "", bonus: Bonus | ""): Promise<void> {
+	await forceOutcome({ ...(winner ? { winner } : {}), ...(bonus ? { bonus } : {}) });
 }
 
 /** Adds `amount` (a decimal string like "100.00") to this player's wallet and shows the server's new balance. */

@@ -1,9 +1,10 @@
 import { useState } from "react";
 import styled from "styled-components";
 
-import { addDevFunds, forceWinner, resetDevBalance, resetDevSession } from "@components/system/debugController";
+import { addDevFunds, forceRound, resetDevBalance, resetDevSession } from "@components/system/debugController";
+import { COLOURS } from "@constants/dice";
 import { Button, Input } from "@game-ui";
-import type { Colour } from "@type/api";
+import type { Bonus, Colour } from "@type/api";
 
 const Dock = styled.div`
 	position: absolute;
@@ -55,16 +56,46 @@ const Field = styled(Input)`
 	width: 14rem;
 `;
 
+/* A label over a native drop-down, in the debug menu's own plain style. */
+const Choice = styled.label`
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing-xs);
+	width: 14rem;
+
+	select {
+		padding: var(--spacing-xs) var(--spacing-sm);
+		border: 1px solid color-mix(in srgb, var(--color-debug) 40%, transparent);
+		border-radius: var(--border-radius-sm);
+		background: color-mix(in srgb, var(--color-black) 60%, transparent);
+		color: var(--color-white);
+		font: var(--font-text-xs);
+	}
+`;
+
+/** The bonus payouts a round can be forced to carry, as the debug menu names them. */
+const BONUSES: { value: Bonus; label: string }[] = [
+	{ value: "twenty", label: "20 roll" },
+	{ value: "bullseye", label: "Bullseye" },
+	{ value: "max", label: "Jackpot" }
+];
+
 /**
  * Dev controls, mounted only when VITE_DEBUG=true. A "Debug" button opens the menu: add funds to this wallet, pin the
- * winning colour, reset every wallet, drop the session. It starts closed so it stays out of the way of the HUD.
+ * winning colour and/or a bonus (a 20 roll, the bullseye, the jackpot) from two drop-downs, reset every wallet, drop the
+ * session. It starts closed so it stays out of the way of the HUD.
  * Extend it with the game's own server-side overrides (docs/NEW_GAME.md).
  */
 export function DebugDock({ onHideUi }: { onHideUi: () => void }) {
 	const [open, setOpen] = useState(false);
 	const [amount, setAmount] = useState("100.00");
-	const [winner, setWinner] = useState("");
+	const [winner, setWinner] = useState<Colour | "">("");
+	const [bonus, setBonus] = useState<Bonus | "">("");
 	const [status, setStatus] = useState("");
+
+	// What the Force button says it did: the colour and/or the bonus now pinned, or that nothing is.
+	const bonusLabel = BONUSES.find(b => b.value === bonus)?.label;
+	const forcing = winner || bonus ? `forcing ${[winner, bonusLabel].filter(Boolean).join(" + ")}` : "unforced";
 
 	const run = (action: () => Promise<void>, done: string) =>
 		action().then(
@@ -90,14 +121,29 @@ export function DebugDock({ onHideUi }: { onHideUi: () => void }) {
 						<Field label="Add funds" placeholder="100.00" value={amount} onValueChange={setAmount} />
 						<Button onClick={() => run(() => addDevFunds(amount), `added ${amount}`)}>Add funds</Button>
 					</Row>
-					<Row>
-						<Field label="Force winner" placeholder="colour" value={winner} onValueChange={setWinner} />
-						<Button
-							onClick={() => run(() => forceWinner(winner as Colour | ""), winner ? `forcing ${winner}` : "unforced")}
-						>
-							Force
-						</Button>
-					</Row>
+					<Choice>
+						Force winner
+						<select value={winner} onChange={e => setWinner(e.target.value as Colour | "")}>
+							<option value="">Any colour</option>
+							{COLOURS.map(colour => (
+								<option key={colour} value={colour}>
+									{colour[0].toUpperCase() + colour.slice(1)}
+								</option>
+							))}
+						</select>
+					</Choice>
+					<Choice>
+						Force bonus
+						<select value={bonus} onChange={e => setBonus(e.target.value as Bonus | "")}>
+							<option value="">No bonus</option>
+							{BONUSES.map(({ value, label }) => (
+								<option key={value} value={value}>
+									{label}
+								</option>
+							))}
+						</select>
+					</Choice>
+					<Button onClick={() => run(() => forceRound(winner, bonus), forcing)}>Force</Button>
 					<Button onClick={onHideUi}>Hide UI (Esc to restore)</Button>
 					<Button onClick={() => run(resetDevBalance, "balance reset")}>Reset balance</Button>
 					<Button onClick={() => run(resetDevSession, "session reset")}>Reset session</Button>

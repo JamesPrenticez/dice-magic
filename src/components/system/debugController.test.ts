@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import { useBalanceStore } from "@stores/balanceStore";
 
-import { addDevFunds, forceWinner, resetDevBalance, resetDevSession } from "./debugController";
+import { addDevFunds, forceRound, resetDevBalance, resetDevSession } from "./debugController";
 
 const api = vi.hoisted(() => ({
 	addFunds: vi.fn(),
@@ -18,11 +18,17 @@ beforeEach(() => {
 	useBalanceStore.setState({ balance: null, currency: null });
 });
 
-it("forceWinner pins the winning colour, and an empty one clears the pin", async () => {
-	await forceWinner("purple");
+it("forceRound pins a winning colour, a bonus, or both, and two empty ones clear the pin", async () => {
+	await forceRound("purple", "");
 	expect(api.forceOutcome).toHaveBeenLastCalledWith({ winner: "purple" });
 
-	await forceWinner("");
+	await forceRound("", "max");
+	expect(api.forceOutcome).toHaveBeenLastCalledWith({ bonus: "max" });
+
+	await forceRound("red", "twenty");
+	expect(api.forceOutcome).toHaveBeenLastCalledWith({ winner: "red", bonus: "twenty" });
+
+	await forceRound("", "");
 	expect(api.forceOutcome).toHaveBeenLastCalledWith({});
 });
 

@@ -26,6 +26,26 @@ test("force-outcome pins the winning colour, and {} clears it", async () => {
 	assert.deepEqual(cleared.json.forcedOutcome, {});
 });
 
+test("force-outcome pins a bonus on its own or with a winner, and replaces the last pin", async () => {
+	const bonus = await call("POST", "/api/debug/force-outcome", { body: { bonus: "max" } });
+	assert.deepEqual(bonus.json.forcedOutcome, { bonus: "max" });
+
+	const both = await call("POST", "/api/debug/force-outcome", { body: { winner: "blue", bonus: "twenty" } });
+	assert.deepEqual(both.json.forcedOutcome, { winner: "blue", bonus: "twenty" });
+
+	const winnerOnly = await call("POST", "/api/debug/force-outcome", { body: { winner: "red" } });
+	assert.deepEqual(winnerOnly.json.forcedOutcome, { winner: "red" }); // the bonus is gone, not kept
+	await call("POST", "/api/debug/force-outcome", { body: {} });
+});
+
+test("force-outcome rejects a bonus that isn't one of the three, including a plain win", async () => {
+	for (const bonus of ["base", "jackpot", 5]) {
+		const bad = await call("POST", "/api/debug/force-outcome", { body: { bonus } });
+		assert.equal(bad.status, 400, String(bonus));
+		assert.equal(bad.json.error.code, "invalid_debug_request");
+	}
+});
+
 test("force-outcome rejects a colour that isn't one of the dice", async () => {
 	const bad = await call("POST", "/api/debug/force-outcome", { body: { winner: "pink" } });
 	assert.equal(bad.status, 400);

@@ -4,6 +4,7 @@
 	--color-white: var(--color-bone);
 
 	--color-primary: #f2b93a;
+	--color-green: #27f854;
 	--color-primary-hover: #e7b64f;
 	--color-primary-accent: #ffde96;
 
@@ -52,6 +53,30 @@
 		color-mix(in srgb, var(--color-dice-purple) 60%, white),
 		var(--color-dice-purple) 50%,
 		color-mix(in srgb, var(--color-dice-purple) 60%, black)
+	);
+
+	/* The dice colours lifted toward white, so a gradient of them stays vivid on a dark ground. */
+	--color-dice-red-bright: color-mix(in srgb, var(--color-dice-red) 70%, white);
+	--color-dice-green-bright: color-mix(in srgb, var(--color-dice-green) 70%, white);
+	--color-dice-blue-bright: color-mix(in srgb, var(--color-dice-blue) 70%, white);
+	--color-dice-purple-bright: color-mix(in srgb, var(--color-dice-purple) 70%, white);
+
+	/* One gradient of the dice colours per bonus tier, wider with the payout: two colours, three, then all four. */
+	--gradient-tier-twenty: linear-gradient(90deg, var(--color-dice-green-bright), var(--color-dice-blue-bright));
+	--gradient-tier-bullseye: linear-gradient(
+		90deg,
+		var(--color-dice-blue-bright),
+		var(--color-dice-purple-bright),
+		var(--color-dice-red-bright)
+	);
+	/* Ends on its first colour so it can scroll without a seam. */
+	--gradient-tier-max: linear-gradient(
+		90deg,
+		var(--color-dice-red-bright),
+		var(--color-dice-green-bright),
+		var(--color-dice-blue-bright),
+		var(--color-dice-purple-bright),
+		var(--color-dice-red-bright)
 	);
 
 	--color-negative: #f82738;

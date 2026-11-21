@@ -245,6 +245,36 @@ paths:
                   event: { type: string }
         "400":
           $ref: "#/components/responses/RgsError"
+  /bet/replay/{game}/{version}/{mode}/{event}:
+    get:
+      tags: [wallet]
+      summary: Replay a finished round by its simulation id
+      description: >
+        Stake's bet replay (approval guideline "Game replay"). Needs no session, so a replay link can be shared. `event`
+        is the simulation id, which is the diceRound event's `id`. This mock hosts one game, so `game` and `version` are
+        accepted as given. An unknown mode or event is a plain 404 with no body.
+      parameters:
+        - { name: game, in: path, required: true, schema: { type: string } }
+        - { name: version, in: path, required: true, schema: { type: string } }
+        - { name: mode, in: path, required: true, schema: { $ref: "#/components/schemas/Colour" } }
+        - { name: event, in: path, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        "200":
+          description: The round's multipliers and its book events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payoutMultiplier, costMultiplier, state]
+                properties:
+                  payoutMultiplier: { type: number, example: 3.8, description: Multiplier for the total payout. }
+                  costMultiplier: { type: number, example: 1, description: Multiplier for the bet's cost. }
+                  state:
+                    type: array
+                    description: The book's events, as in RgsRound.state.
+                    items: { type: object }
+        "404":
+          description: Unknown mode or event (no body)
   /api/game/balance:
     get:
       tags: [game]
@@ -581,10 +611,13 @@ paths:
   /api/debug/force-outcome:
     post:
       tags: [debug]
-      summary: Force the winning colour (dev only)
+      summary: Force the winning colour and/or a bonus (dev only)
       description: >
-        /wallet/play only picks books the chosen colour wins alone (server-wide, so it applies to every player). The
-        result is still a genuine physics round. An empty body clears the override.
+        /wallet/play only picks books that fit (server-wide, so it applies to every player): `winner` is a colour that
+        must win alone, `bonus` a payout the paying die must have earned. On its own a bonus is the bettor's, so their
+        colour must win it; with a `winner`, that colour earned it. The result is still a genuine physics round. A
+        forced outcome no book fits is refused (500 ERR_GEN) before the stake is taken. Single-player books only: the
+        multiplayer round loop honours `winner` alone. An empty body clears the override.
       requestBody:
         content:
           application/json:
@@ -592,6 +625,12 @@ paths:
               type: object
               properties:
                 winner: { $ref: "#/components/schemas/Colour" }
+                bonus:
+                  {
+                    type: string,
+                    enum: [twenty, bullseye, max],
+                    description: "A 20, a place in the bullseye, or both (the max win)."
+                  }
       responses:
         "200":
           description: Updated debug state
@@ -920,6 +959,7 @@ components:
           description: Only the forced fields are present; {} means nothing is forced.
           properties:
             winner: { $ref: "#/components/schemas/Colour" }
+            bonus: { type: string, enum: [twenty, bullseye, max] }
         simulation:
           type: object
           required: [latencyMs, errorRate]

@@ -6,9 +6,15 @@
 // Kept deliberately dumb: it stores loosely-typed values and validates
 // nothing. routes/debug.ts owns validation; rgs.ts and http.ts read these.
 
-/** A forced outcome: only books this colour wins alone are picked. */
+/**
+ * A forced outcome. `winner`: only books this colour wins alone are picked. `bonus` (twenty, bullseye or max, the
+ * game's three bonus payouts): only books whose paying die earned it. On its own the bonus is the bettor's, so their
+ * colour must win it; with a `winner`, that colour is the one that earned it. Single-player books only: the multiplayer
+ * round loop re-rolls physics, and a bonus is far too rare to wait for that way, so it honours `winner` alone.
+ */
 export interface ForcedOutcome {
 	winner?: string;
+	bonus?: string;
 }
 
 interface Simulation {

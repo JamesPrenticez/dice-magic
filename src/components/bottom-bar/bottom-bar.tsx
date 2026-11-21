@@ -11,6 +11,7 @@ import { BetSection } from "./bet-section";
 import { CallToActionSection } from "./call-to-action-section";
 import { ColourSection } from "./colour-section";
 import { MasterVolume } from "./master-volume";
+import { MenuPanel } from "./menu-panel";
 import { MenuSection } from "./menu-section";
 import { AutoplaySection, TurboSection } from "./play-mode-section";
 
@@ -185,14 +186,19 @@ const Bar = styled.div`
 interface BottomBarProps {
 	/** Places (or replaces) the bet on the current round — see App.tsx. */
 	onPlay: () => void | Promise<void>;
+	/** Opens the game info, from the menu. */
+	onOpenGameInfo: () => void;
+	/** Opens the replay of the last round, from the menu. */
+	onOpenReplay: () => void;
 }
 
 /**
  * Mobile-first bottom UI: balance, total bet, the colour and stake pickers and the call-to-action, plus audio and
  * menu. The bet controls lock from the moment a bet is placed until its round has played out and been settled.
  */
-export const BottomBar = ({ onPlay }: BottomBarProps) => {
-	const [volumeOpen, setVolumeOpen] = useState(false);
+export const BottomBar = ({ onPlay, onOpenGameInfo, onOpenReplay }: BottomBarProps) => {
+	// One popover at a time: opening the menu closes the volume slider and the other way round.
+	const [panel, setPanel] = useState<"volume" | "menu" | null>(null);
 	const locked = useBettingLocked();
 	const colour = useBetStore(s => s.colour);
 
@@ -201,8 +207,8 @@ export const BottomBar = ({ onPlay }: BottomBarProps) => {
 			<Bar>
 				<LeftPanel>
 					<LeftButtons>
-						<AudioSection onOpenVolume={() => setVolumeOpen(true)} />
-						<MenuSection />
+						<AudioSection onOpenVolume={() => setPanel("volume")} />
+						<MenuSection open={panel === "menu"} onToggle={() => setPanel(p => (p === "menu" ? null : "menu"))} />
 					</LeftButtons>
 					<Stats>
 						<Balance />
@@ -219,7 +225,10 @@ export const BottomBar = ({ onPlay }: BottomBarProps) => {
 				</RightPanel>
 			</Bar>
 
-			{volumeOpen && <MasterVolume onClose={() => setVolumeOpen(false)} />}
+			{panel === "volume" && <MasterVolume onClose={() => setPanel(null)} />}
+			{panel === "menu" && (
+				<MenuPanel onClose={() => setPanel(null)} onGameInfo={onOpenGameInfo} onReplay={onOpenReplay} />
+			)}
 		</Container>
 	);
 };

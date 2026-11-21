@@ -3,20 +3,25 @@
 // Reached only through the facade in ./index.ts.
 
 import { API_BASE_URL, GAME_ID } from "@constants/config";
+import { COLOURS } from "@constants/dice";
 import type {
 	AuthenticateResponse,
 	Balance,
 	BalanceResponse,
+	Colour,
 	CurrentResponse,
 	DiceRoundEvent,
 	PlayResponse,
 	PlayResult,
+	ReplayRound,
 	RgsBalance,
+	RgsReplay,
 	RgsRound,
 	Round,
 	SessionResponse,
 	StartMessage
 } from "@type/api";
+import type { ReplayParams } from "@utils/replay";
 
 import { createDebugApi } from "./debug";
 import { ApiError, notifySessionExpired, postInit, requestJson } from "./shared";
@@ -76,15 +81,43 @@ const balanceOf = ({ amount, currency }: RgsBalance): Balance => ({ balance: fro
 function toRound(round: RgsRound): Round {
 	const dice = round.state.find((e): e is DiceRoundEvent => e.type === "diceRound");
 	if (!dice) throw new ApiError(0, "bad_round", "The round has no dice to replay");
-	const { index: _index, type: _type, id: _id, ...replay } = dice;
+	const { index: _index, type: _type, id: simId, ...replay } = dice;
 	return {
 		betId: round.betID,
+		simId,
 		colour: round.mode,
 		stake: fromMicro(round.amount),
 		payout: fromMicro(round.payout),
+		payoutMultiplier: round.payoutMultiplier,
 		active: round.active,
 		dice: replay
 	};
+}
+
+/**
+ * Fetches a finished round for bet replay. No session: the link is shareable, so this makes no wallet call. The payout
+ * is the stake times the multiplier the RGS returns, in whole micro-units.
+ */
+export async function getReplay({ game, version, mode, event, amount }: ReplayParams): Promise<ReplayRound> {
+	if (!game || !version || !event || !COLOURS.includes(mode as Colour)) {
+		throw new ApiError(0, "bad_replay", "The replay link is incomplete");
+	}
+	const path = [game, version, mode, event].map(encodeURIComponent).join("/");
+	const {
+		payoutMultiplier,
+		costMultiplier,
+		state = []
+	} = await requestJson<RgsReplay>(`${rgsBase()}/bet/replay/${path}`, { method: "GET" });
+	const round = toRound({
+		betID: `replay-${event}`,
+		mode: mode as Colour,
+		amount,
+		payoutMultiplier,
+		payout: Math.round(amount * payoutMultiplier),
+		active: false,
+		state
+	});
+	return { ...round, costMultiplier, payoutMultiplier };
 }
 
 // --- Session ---

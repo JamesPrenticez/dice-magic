@@ -2,5 +2,17 @@ import { ICONS } from "@game-ui";
 
 import { SideTrigger } from "./side-trigger";
 
-/** Placeholder: holds the top of the left-hand button column until the menu exists. */
-export const MenuSection = () => <SideTrigger $area="menu" aria-label="Menu" title="Menu" icon={ICONS.HamburgerIcon} />;
+/** Opens and closes the game menu (the panel itself is <MenuPanel>, placed by the bar). */
+export const MenuSection = ({ open, onToggle }: { open: boolean; onToggle: () => void }) => (
+	<SideTrigger
+		$area="menu"
+		data-ignore-click-away
+		onClick={onToggle}
+		active={open}
+		aria-label="Menu"
+		aria-haspopup="menu"
+		aria-expanded={open}
+		title="Menu"
+		icon={ICONS.HamburgerIcon}
+	/>
+);

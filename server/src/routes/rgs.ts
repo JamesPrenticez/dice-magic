@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { type Book, pickBook } from "../books.ts";
+import { type Book, findBook, getBook, pickBook } from "../books.ts";
 import { config } from "../config.ts";
 import { getForcedOutcome, onDebugReset } from "../debug-state.ts";
 import { HttpError, route } from "../http.ts";
@@ -44,20 +44,32 @@ interface ActiveRound {
 /** One unfinished round per player; a won round stays here until /wallet/end-round pays it. */
 const active = new Map<string, ActiveRound>();
 
-/** Picks the book for a bet on `colour`; the debug forced winner keeps drawing until that colour wins alone. */
+/** Which books the debug forced outcome allows for a bet on `colour`, or undefined when nothing is forced. */
+function forcedAccept(colour: Colour): ((book: Book) => boolean) | undefined {
+	const { winner, bonus } = getForcedOutcome();
+	if (!winner && !bonus) return undefined;
+	return book => {
+		const round = book.events.find(e => e.type === "diceRound") as
+			{ winners?: string[]; bonus?: string | null } | undefined;
+		const winners = round?.winners ?? [];
+		if (winner && !(winners.length === 1 && winners[0] === winner)) return false;
+		// The book's bonus is the bettor's own die's if they won, else the winner's. On its own a forced bonus is the
+		// bettor's, so they must have won it; with a winner forced, that colour is the one that earned it.
+		return !bonus || (round?.bonus === bonus && (!!winner || winners.includes(colour)));
+	};
+}
+
+/** Picks the book for a bet on `colour`: by weight, or, under a debug forced outcome, one that fits it. */
 function pickRound(colour: Colour) {
-	const want = getForcedOutcome().winner;
-	let accept: ((book: Book) => boolean) | undefined;
-	if (want) {
-		accept = book => {
-			const winners = book.events.find(e => e.type === "diceRound")?.winners as string[] | undefined;
-			return winners?.length === 1 && winners[0] === want;
-		};
-	}
+	const accept = forcedAccept(colour);
 	try {
-		const book = pickBook(config.dataDir, colour, accept);
+		const book = accept ? findBook(config.dataDir, colour, accept) : pickBook(config.dataDir, colour);
+		if (!book) {
+			throw rgsError(500, "ERR_GEN", `No ${colour} book fits the forced outcome ${JSON.stringify(getForcedOutcome())}`);
+		}
 		return { multiplier: book.payoutMultiplier, state: book.events };
 	} catch (err) {
+		if (err instanceof HttpError) throw err;
 		throw rgsError(500, "ERR_GEN", `Math files are not available: ${err instanceof Error ? err.message : err}`);
 	}
 }
@@ -125,8 +137,9 @@ route("POST", "/wallet/play", ctx => {
 	if (active.has(session.playerId)) throw rgsError(400, "ERR_VAL", "A round is already in progress");
 	if (amount / MICRO_PER_CENT > toCents(session.balance)) throw rgsError(400, "ERR_IPB", "Insufficient balance");
 
-	adjustBalance(session, -(amount / MICRO_PER_CENT));
+	// Pick before debiting: a round that cannot be dealt (no math files, a forced outcome nothing fits) must not cost a stake.
 	const { multiplier, state } = pickRound(mode);
+	adjustBalance(session, -(amount / MICRO_PER_CENT));
 	const round: ActiveRound = { betID: randomUUID(), mode, amount, multiplier, state };
 	active.set(session.playerId, round);
 	// A lost round pays nothing, so it closes itself; a paying one waits for /wallet/end-round.
@@ -150,6 +163,20 @@ route("POST", "/bet/event", ctx => {
 	if (typeof event !== "string") throw rgsError(400, "ERR_VAL", "event must be a string");
 	round.event = event;
 	return { event };
+});
+
+// Bet replay (Stake's approval guideline "Game replay"): one finished round by its simulation id, with no session so a
+// replay link can be shared. `game` and `version` are accepted as given - this mock hosts a single game. An unknown
+// mode or event is a plain 404 with no body, as the real RGS answers.
+route("GET", "/bet/replay/:game/:version/:mode/:event", ctx => {
+	const { mode, event } = ctx.params;
+	const found =
+		COLOURS.includes(mode as Colour) && /^\d+$/.test(event) ? getBook(config.dataDir, mode, Number(event)) : null;
+	if (!found) {
+		ctx.res.writeHead(404).end();
+		return;
+	}
+	return { payoutMultiplier: found.book.payoutMultiplier / 100, costMultiplier: found.cost, state: found.book.events };
 });
 
 /** Test/debug hook: forget every unfinished round (reset-session wipes the sessions they belong to). */
