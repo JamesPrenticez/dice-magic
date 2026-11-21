@@ -3,7 +3,7 @@
 // whose wallet.
 
 import { DEBUG } from "@constants/config";
-import type { Balance, DebugStateResponse, ForcedOutcome } from "@type/api";
+import type { Balance, DebugStateResponse, ForcedOutcome, RgsPlayError } from "@type/api";
 
 import { ApiError, requestJson } from "./shared";
 
@@ -25,7 +25,7 @@ export function createDebugApi(
 		/** Only pick rounds this colour wins alone; `{}` clears the override. */
 		forceOutcome: (outcome: ForcedOutcome) => debugPost<DebugStateResponse>("/api/debug/force-outcome", outcome),
 		/** Arm simulated latency/errors; pass only the fields you want to change. */
-		simulateConditions: (sim: { latencyMs?: number; errorRate?: number }) =>
+		simulateConditions: (sim: { latencyMs?: number; errorRate?: number; playError?: RgsPlayError | null }) =>
 			debugPost<DebugStateResponse>("/api/debug/simulate", sim),
 		/** Credit the caller's own wallet with `amount` (a decimal string) and return the new balance. */
 		addFunds: (amount: string) =>

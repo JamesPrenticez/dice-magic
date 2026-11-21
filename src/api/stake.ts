@@ -57,11 +57,20 @@ function rgsBase(): string {
 	return host ? `https://${host}` : API_BASE_URL;
 }
 
+/**
+ * The RGS has no "bad session" code: an unknown, unauthenticated or expired session is `ERR_VAL`, the same code as a
+ * bad amount or a round already running. Only these two calls take nothing but the session, so only there does `ERR_VAL`
+ * mean the session is dead.
+ */
+const SESSION_CHECK_PATHS = ["/wallet/authenticate", "/wallet/balance"];
+const isStaleSession = (path: string, err: unknown) =>
+	err instanceof ApiError && err.code === "ERR_VAL" && SESSION_CHECK_PATHS.includes(path);
+
 async function post<T>(path: string, body: unknown = {}, headers: Record<string, string> = {}): Promise<T> {
 	try {
 		return await requestJson<T>(`${rgsBase()}${path}`, postInit(body, headers));
 	} catch (err) {
-		if (err instanceof ApiError && err.code === "ERR_IS") {
+		if (isStaleSession(path, err)) {
 			setSession(null); // stale session — next initSession() mints a fresh one
 			notifySessionExpired();
 		}
@@ -149,8 +158,8 @@ export async function initSession(): Promise<CurrentResponse> {
 		try {
 			return await getCurrent();
 		} catch (err) {
-			// A stale session is ERR_IS (already cleared). Anything else (network, 500) is the caller's to handle.
-			if (!(err instanceof ApiError) || err.code !== "ERR_IS") throw err;
+			// A stale session is ERR_VAL (already cleared). Anything else (network, 500) is the caller's to handle.
+			if (!isStaleSession("/wallet/authenticate", err)) throw err;
 		}
 	}
 	await createSession();
@@ -166,7 +175,8 @@ export async function getBalance(): Promise<Balance> {
 let playInFlight = false;
 
 /** Places a bet on a colour: debits the stake and returns the round to replay. Rejects with `ERR_IPB` if the
- *  balance is short and `ERR_VAL` if a round is already in progress. */
+ *  balance is short, `ERR_VAL` for an invalid bet or a round already in progress, `ERR_GLE` over a gambling limit and
+ *  `ERR_ACT` (429) to retry shortly; a 423 means new bets are paused. */
 export async function placeBet({ stake, colour }: StartMessage): Promise<PlayResult> {
 	if (playInFlight) throw new ApiError(0, "request_in_flight", "A play request is already in flight");
 	playInFlight = true;

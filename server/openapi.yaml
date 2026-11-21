@@ -133,7 +133,7 @@ paths:
                     allOf:
                       - $ref: "#/components/schemas/RgsRound"
         "400":
-          $ref: "#/components/responses/RgsError" # ERR_IS
+          $ref: "#/components/responses/RgsError" # ERR_VAL
   /wallet/balance:
     post:
       tags: [wallet]
@@ -158,7 +158,7 @@ paths:
                 properties:
                   balance: { $ref: "#/components/schemas/RgsBalance" }
         "400":
-          $ref: "#/components/responses/RgsError" # ERR_IS
+          $ref: "#/components/responses/RgsError" # ERR_VAL
   /wallet/play:
     post:
       tags: [wallet]
@@ -191,7 +191,7 @@ paths:
                   balance: { $ref: "#/components/schemas/RgsBalance" }
                   round: { $ref: "#/components/schemas/RgsRound" }
         "400":
-          $ref: "#/components/responses/RgsError" # ERR_VAL, ERR_GLE, ERR_IPB, ERR_IS
+          $ref: "#/components/responses/RgsError" # ERR_VAL, ERR_GLE, ERR_ACT, ERR_IPB
         "500":
           $ref: "#/components/responses/RgsError" # ERR_GEN: the math files are missing
   /wallet/end-round:
@@ -219,7 +219,7 @@ paths:
                 properties:
                   balance: { $ref: "#/components/schemas/RgsBalance" }
         "400":
-          $ref: "#/components/responses/RgsError" # ERR_VAL, ERR_IS
+          $ref: "#/components/responses/RgsError" # ERR_VAL
   /bet/event:
     post:
       tags: [wallet]
@@ -982,7 +982,7 @@ components:
             properties:
               error:
                 type: string
-                enum: [ERR_VAL, ERR_IPB, ERR_IS, ERR_GLE, ERR_GEN]
+                enum: [ERR_VAL, ERR_IPB, ERR_GLE, ERR_ACT, ERR_GEN]
               message: { type: string }
     Error:
       description: Structured error

@@ -106,7 +106,7 @@ describe("initSession", () => {
 		expect(localStorage.getItem(SESSION_KEY)).toBe("dev-1");
 	});
 
-	it("drops a stale stored session (ERR_IS), tells the app, and mints a fresh one", async () => {
+	it("drops a stale stored session (ERR_VAL), tells the app, and mints a fresh one", async () => {
 		localStorage.setItem(SESSION_KEY, "stale");
 		vi.resetModules();
 		api = await import("./stake");
@@ -114,7 +114,7 @@ describe("initSession", () => {
 		const expired = vi.fn();
 		shared.setOnSessionExpired(expired);
 		fetchMock
-			.mockResolvedValueOnce(jsonRes(400, { error: "ERR_IS", message: "expired" }))
+			.mockResolvedValueOnce(jsonRes(400, { error: "ERR_VAL", message: "expired" }))
 			.mockResolvedValueOnce(
 				jsonRes(200, { sessionToken: "fresh", playerId: "p", currency: "USD", balance: "1000.00" })
 			)
@@ -223,6 +223,18 @@ describe("the round", () => {
 			code: "ERR_IPB",
 			message: "Insufficient balance"
 		});
+	});
+
+	it("keeps the session when a bet is refused with ERR_VAL: that code also means a bad amount or an active round", async () => {
+		const expired = vi.fn();
+		shared.setOnSessionExpired(expired);
+		localStorage.setItem(SESSION_KEY, "live");
+		fetchMock.mockResolvedValueOnce(jsonRes(400, { error: "ERR_VAL", message: "invalid amount" }));
+
+		await expect(api.placeBet({ stake: "1.00", colour: "red" })).rejects.toMatchObject({ code: "ERR_VAL" });
+
+		expect(expired).not.toHaveBeenCalled();
+		expect(localStorage.getItem(SESSION_KEY)).toBe("live");
 	});
 
 	it("endRound returns the paid balance", async () => {

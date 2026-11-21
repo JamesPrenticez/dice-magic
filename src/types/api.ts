@@ -113,7 +113,8 @@ export interface RgsBetConfig {
 export interface AuthenticateResponse {
 	balance: RgsBalance;
 	config: RgsBetConfig;
-	round: RgsRound | null;
+	/** Only present while the player has an unfinished round. */
+	round?: RgsRound;
 }
 
 /** POST /wallet/play. */
@@ -212,7 +213,11 @@ export interface DebugSimulation {
 	latencyMs: number;
 	/** 0..1 chance each non-debug request fails with a simulated 500. */
 	errorRate: number;
+	/** Makes every /wallet/play fail as the RGS can: gambling limits, slow down, or bets paused (423). */
+	playError: RgsPlayError | null;
 }
+
+export type RgsPlayError = "ERR_GLE" | "ERR_ACT" | "PAUSED";
 
 /** GET /api/debug/state, and the echo returned by force-outcome / simulate. */
 export interface DebugStateResponse {

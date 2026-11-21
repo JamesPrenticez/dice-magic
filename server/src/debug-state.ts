@@ -22,10 +22,14 @@ interface Simulation {
 	latencyMs: number;
 	/** 0..1 chance each non-debug request fails with a simulated 500. */
 	errorRate: number;
+	/** Makes every /wallet/play fail the way the real RGS can: gambling limits, slow down, or bets paused (423). */
+	playError: PlayError | null;
 }
 
+export type PlayError = "ERR_GLE" | "ERR_ACT" | "PAUSED";
+
 let forced: ForcedOutcome = {};
-const simulation: Simulation = { latencyMs: 0, errorRate: 0 };
+const simulation: Simulation = { latencyMs: 0, errorRate: 0, playError: null };
 
 export function getForcedOutcome(): ForcedOutcome {
 	return forced;
@@ -44,6 +48,7 @@ export function getSimulation(): Simulation {
 export function setSimulation(next: Partial<Simulation>): void {
 	if (next.latencyMs !== undefined) simulation.latencyMs = next.latencyMs;
 	if (next.errorRate !== undefined) simulation.errorRate = next.errorRate;
+	if (next.playError !== undefined) simulation.playError = next.playError;
 }
 
 /** Full snapshot for GET /api/debug/state. */
@@ -64,4 +69,5 @@ export function resetDebugState(): void {
 	forced = {};
 	simulation.latencyMs = 0;
 	simulation.errorRate = 0;
+	simulation.playError = null;
 }

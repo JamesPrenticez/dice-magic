@@ -88,12 +88,13 @@ The colour is the SDK bet mode. A `round` is `{ betID, mode, amount, payoutMulti
 There is no websocket and no shared clock.
 
 Rules: **money on the wire is an integer with six decimals** (`1000000` = 1.00), converted to the client's decimal
-strings (`"1.00"`) only inside `src/api`; failures are a non-2xx with `{ error: "ERR_*", message }` (`ERR_IS` invalid
-session, `ERR_IPB` insufficient balance, `ERR_GLE` limit, `ERR_VAL` invalid request, `ERR_GEN` server). The client's
+strings (`"1.00"`) only inside `src/api`; failures are a non-2xx with `{ error: "ERR_*", message }` (`ERR_VAL` any invalid
+request, including an unknown or unauthenticated session, a bad amount and a round already active; `ERR_IPB`
+insufficient balance; `ERR_GLE` gambling limits; `ERR_ACT` 429 retry shortly; `ERR_GEN` server; and a bodiless 423 on
+`/wallet/play` when bets are paused). The client's
 types are in `src/types/api.ts`; `server/openapi.yaml` (Swagger UI at `GET /docs`) is the human-readable contract.
-Both are kept in step by hand — a change to a route or a wire shape updates both in the same commit. Unconfirmed
-against a real RGS: the exact `round` field names, the error body, and whether `payoutMultiplier` is decimal (as
-here) or the book's integer.
+Both are kept in step by hand — a change to a route or a wire shape updates both in the same commit. The shapes
+are Stake's published ones (`docs/STAKE-LAUNCH-TEMP-PLAN.md` §1): `payoutMultiplier` is the decimal multiplier.
 
 ## 6. Player session
 
@@ -104,7 +105,7 @@ caches the ID; the server remains authoritative.
 ## 7. Client API layer
 
 `src/api/index.ts` is the **only** file in `src/` that knows the RGS shapes (integer money, `mode`, `state` events), the
-URLs or `fetch`. It owns session bootstrap, the `ERR_IS` handling, and the adapters that turn an RGS round into the
+URLs or `fetch`. It owns session bootstrap, the stale-session handling, and the adapters that turn an RGS round into the
 domain `Round` and micro-units into decimal strings. Everything else calls plain typed functions —
 `api.placeBet({ stake, colour })`, `api.endRound()`, `api.getBalance()`, `api.getCurrent()` — and never sees a wire
 shape. One `/wallet/play` request is allowed in flight at a time.
@@ -247,7 +248,7 @@ In production Stake creates the session and launches the game with `?sessionID=�
 for that launch: `POST /api/session` makes an HMAC-SHA256-signed HTTP round-trip to `POST /operator/launch`
 (`X-Operator-ID`, `X-Timestamp`, `X-HMAC-SHA256`), then mints a session whose token is the `sessionID`. The secret never
 reaches the browser. The ID is persisted to `localStorage` under `${GAME_ID}.sessionID`; `initSession()` is
-adopt-from-URL → restore-and-authenticate → mint (dev only), and any `ERR_IS` clears it and sends the client back to
+adopt-from-URL → restore-and-authenticate → mint (dev only), and an `ERR_VAL` from authenticate or balance (the RGS has no separate session code) clears it and sends the client back to
 `loading`. (The HMAC ceremony and `POST /api/session/refresh` are template leftovers the real RGS doesn't use; they
 stay because the mock still launches through them.)
 
