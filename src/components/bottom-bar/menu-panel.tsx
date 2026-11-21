@@ -63,11 +63,12 @@ const Item = styled.button`
 
 interface MenuPanelProps {
 	onClose: () => void;
+	onGameInfo: () => void;
 	onReplay: () => void;
 }
 
 /** The game menu above its button. Closes on a click elsewhere. */
-export const MenuPanel = ({ onClose, onReplay }: MenuPanelProps) => {
+export const MenuPanel = ({ onClose, onGameInfo, onReplay }: MenuPanelProps) => {
 	const panel = useRef<HTMLDivElement>(null);
 	// A round that has finished and that the server gave a simulation id to name; never one still in play.
 	const canReplay = useRoundStore(s => s.finished && s.round?.simId !== undefined);
@@ -75,6 +76,16 @@ export const MenuPanel = ({ onClose, onReplay }: MenuPanelProps) => {
 
 	return (
 		<Panel ref={panel} role="menu" aria-label="Menu">
+			<Item
+				role="menuitem"
+				onClick={() => {
+					onClose();
+					onGameInfo();
+				}}
+			>
+				{ICONS.InfoIcon}
+				Game info
+			</Item>
 			<Item
 				role="menuitem"
 				disabled={!canReplay}

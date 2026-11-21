@@ -261,6 +261,10 @@ The client holds **no** copy of the odds or the prices. Anything the player must
 from the server - a round carries its own `payout` - and the odds exist only in the SDK output. If a game mirrors a
 roster (symbols, names, art) by hand, a server test should fail when the two drift apart.
 
+The one exception is the game info screen (`components/game-info`): Stake requires the rules, RTP, payouts and max win as front-end text, and the RGS has no endpoint for them, so `constants/rules.ts` mirrors the published odds by hand. It is display-only (nothing is ever priced from it), and `server/src/rules.test.ts` fails if it drifts from `odds.json` or the lookup tables, including each colour's measured RTP.
+
+Its pictures come in three kinds. The screenshots (`src/assets/game-info/*.webp`: the three round steps, the numbered controls on a wide and a narrow screen, the replay panel) are captured from the real game, so regenerate them when the bottom bar, scoreboard or replay panel changes: `CAPTURE=1 pnpm exec playwright test capture-game-info --project=desktop-chrome`. The diagrams (scoring, elimination, the paytable icons, the bet mode dice) are vector, in `components/game-info/diagrams.tsx`. Drawn art goes in `src/assets/game-info/art/` and replaces its vector stand-in with no code change: `banner.webp`, `max-win.webp`, and `die-red.webp`, `die-green.webp`, `die-blue.webp`, `die-purple.webp`.
+
 ## 38. Rendering split
 
 `App.tsx` mounts exactly **one** Pixi `<Application>` (`@pixi/react`) as the shell for loading and boot assets, and the

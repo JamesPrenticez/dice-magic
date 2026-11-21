@@ -186,6 +186,8 @@ const Bar = styled.div`
 interface BottomBarProps {
 	/** Places (or replaces) the bet on the current round — see App.tsx. */
 	onPlay: () => void | Promise<void>;
+	/** Opens the game info, from the menu. */
+	onOpenGameInfo: () => void;
 	/** Opens the replay of the last round, from the menu. */
 	onOpenReplay: () => void;
 }
@@ -194,7 +196,7 @@ interface BottomBarProps {
  * Mobile-first bottom UI: balance, total bet, the colour and stake pickers and the call-to-action, plus audio and
  * menu. The bet controls lock from the moment a bet is placed until its round has played out and been settled.
  */
-export const BottomBar = ({ onPlay, onOpenReplay }: BottomBarProps) => {
+export const BottomBar = ({ onPlay, onOpenGameInfo, onOpenReplay }: BottomBarProps) => {
 	// One popover at a time: opening the menu closes the volume slider and the other way round.
 	const [panel, setPanel] = useState<"volume" | "menu" | null>(null);
 	const locked = useBettingLocked();
@@ -224,7 +226,9 @@ export const BottomBar = ({ onPlay, onOpenReplay }: BottomBarProps) => {
 			</Bar>
 
 			{panel === "volume" && <MasterVolume onClose={() => setPanel(null)} />}
-			{panel === "menu" && <MenuPanel onClose={() => setPanel(null)} onReplay={onOpenReplay} />}
+			{panel === "menu" && (
+				<MenuPanel onClose={() => setPanel(null)} onGameInfo={onOpenGameInfo} onReplay={onOpenReplay} />
+			)}
 		</Container>
 	);
 };

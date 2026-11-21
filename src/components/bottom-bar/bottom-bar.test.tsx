@@ -16,7 +16,7 @@ beforeEach(() => {
 
 it("keeps the bet button off until a colour is picked, then calls onPlay when it is tapped", () => {
 	const onPlay = vi.fn();
-	render(<BottomBar onPlay={onPlay} onOpenReplay={() => {}} />);
+	render(<BottomBar onPlay={onPlay} onOpenGameInfo={() => {}} onOpenReplay={() => {}} />);
 	expect(screen.getByRole("button", { name: "Place a bet" })).toBeDisabled();
 
 	fireEvent.click(screen.getByRole("button", { name: "blue" }));
@@ -29,14 +29,14 @@ it("keeps the bet button off until a colour is picked, then calls onPlay when it
 
 it("shows a tooltip on the bet button when the server refuses the bet for lack of funds", async () => {
 	const onPlay = vi.fn().mockRejectedValue(new ApiError(400, "ERR_IPB", "insufficient balance"));
-	render(<BottomBar onPlay={onPlay} onOpenReplay={() => {}} />);
+	render(<BottomBar onPlay={onPlay} onOpenGameInfo={() => {}} onOpenReplay={() => {}} />);
 	fireEvent.click(screen.getByRole("button", { name: "blue" }));
 	fireEvent.click(screen.getByRole("button", { name: "Place a bet" }));
 	expect(await screen.findByRole("alert")).toHaveTextContent("Insufficient funds");
 });
 
 it("offers all four colours and lets the pick change before a bet is placed", () => {
-	render(<BottomBar onPlay={() => {}} onOpenReplay={() => {}} />);
+	render(<BottomBar onPlay={() => {}} onOpenGameInfo={() => {}} onOpenReplay={() => {}} />);
 	for (const name of ["red", "green", "blue", "purple"]) {
 		expect(screen.getByRole("button", { name })).toBeInTheDocument();
 	}
@@ -49,7 +49,7 @@ it("offers all four colours and lets the pick change before a bet is placed", ()
 it("locks the bet button, colours and stake while a round is playing", () => {
 	useBetStore.setState({ colour: "red" });
 	useRoundStore.getState().startRound(makeRound());
-	render(<BottomBar onPlay={() => {}} onOpenReplay={() => {}} />);
+	render(<BottomBar onPlay={() => {}} onOpenGameInfo={() => {}} onOpenReplay={() => {}} />);
 
 	expect(screen.getByRole("button", { name: "Place a bet" })).toBeDisabled();
 	expect(screen.getByRole("button", { name: "red" })).toBeDisabled();
@@ -60,14 +60,14 @@ it("unlocks again once the round has been settled", () => {
 	useBetStore.setState({ colour: "red" });
 	useRoundStore.getState().startRound(makeRound());
 	useRoundStore.getState().finishRound();
-	render(<BottomBar onPlay={() => {}} onOpenReplay={() => {}} />);
+	render(<BottomBar onPlay={() => {}} onOpenGameInfo={() => {}} onOpenReplay={() => {}} />);
 
 	expect(screen.getByRole("button", { name: "green" })).toBeEnabled();
 	expect(screen.getByRole("button", { name: "Place a bet" })).toBeEnabled();
 });
 
 it("shows the stake inside the bet button, and follows it as the stake changes", () => {
-	render(<BottomBar onPlay={() => {}} onOpenReplay={() => {}} />);
+	render(<BottomBar onPlay={() => {}} onOpenGameInfo={() => {}} onOpenReplay={() => {}} />);
 	expect(screen.queryByText("Total bet")).not.toBeInTheDocument();
 	expect(screen.getByRole("button", { name: "Place a bet" })).not.toHaveTextContent("$");
 
@@ -79,7 +79,7 @@ it("shows the stake inside the bet button, and follows it as the stake changes",
 });
 
 it("opens the stake quick-select popup and picks a value from it", () => {
-	render(<BottomBar onPlay={() => {}} onOpenReplay={() => {}} />);
+	render(<BottomBar onPlay={() => {}} onOpenGameInfo={() => {}} onOpenReplay={() => {}} />);
 
 	fireEvent.click(screen.getByRole("button", { name: /^bet\s/i }));
 	fireEvent.click(screen.getByRole("button", { name: "$5.00" }));
@@ -89,14 +89,14 @@ it("opens the stake quick-select popup and picks a value from it", () => {
 
 it("toggles mute from the audio button, even while a round is playing", () => {
 	useRoundStore.getState().startRound(makeRound());
-	render(<BottomBar onPlay={() => {}} onOpenReplay={() => {}} />);
+	render(<BottomBar onPlay={() => {}} onOpenGameInfo={() => {}} onOpenReplay={() => {}} />);
 
 	fireEvent.click(screen.getByRole("button", { name: "Mute" }));
 	expect(screen.getByRole("button", { name: "Unmute" })).toHaveAttribute("aria-pressed", "true");
 });
 
 it("opens a master volume slider from the audio button and sets the volume", () => {
-	render(<BottomBar onPlay={() => {}} onOpenReplay={() => {}} />);
+	render(<BottomBar onPlay={() => {}} onOpenGameInfo={() => {}} onOpenReplay={() => {}} />);
 	expect(screen.queryByRole("slider", { name: "Master volume" })).not.toBeInTheDocument();
 
 	fireEvent.click(screen.getByRole("button", { name: /mute/i }));
@@ -105,7 +105,7 @@ it("opens a master volume slider from the audio button and sets the volume", () 
 });
 
 it("opens a menu from the menu button, and closes it on a click elsewhere or on the button again", () => {
-	render(<BottomBar onPlay={() => {}} onOpenReplay={() => {}} />);
+	render(<BottomBar onPlay={() => {}} onOpenGameInfo={() => {}} onOpenReplay={() => {}} />);
 	expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 
 	const button = screen.getByRole("button", { name: "Menu" });
@@ -122,7 +122,7 @@ it("opens a menu from the menu button, and closes it on a click elsewhere or on 
 });
 
 it("only shows one popover at a time: the menu replaces the volume slider", () => {
-	render(<BottomBar onPlay={() => {}} onOpenReplay={() => {}} />);
+	render(<BottomBar onPlay={() => {}} onOpenGameInfo={() => {}} onOpenReplay={() => {}} />);
 	fireEvent.click(screen.getByRole("button", { name: /mute/i }));
 	expect(screen.getByRole("slider", { name: "Master volume" })).toBeInTheDocument();
 
@@ -132,7 +132,7 @@ it("only shows one popover at a time: the menu replaces the volume slider", () =
 });
 
 it("keeps Replay last round off until a round has finished, and never while one is playing", () => {
-	render(<BottomBar onPlay={() => {}} onOpenReplay={() => {}} />);
+	render(<BottomBar onPlay={() => {}} onOpenGameInfo={() => {}} onOpenReplay={() => {}} />);
 	fireEvent.click(screen.getByRole("button", { name: "Menu" }));
 	expect(screen.getByRole("menuitem", { name: /replay last round/i })).toBeDisabled();
 
@@ -147,7 +147,7 @@ it("opens the replay and closes the menu when Replay last round is chosen", () =
 	const onOpenReplay = vi.fn();
 	useRoundStore.getState().startRound(makeRound({ simId: 7 }));
 	useRoundStore.getState().finishRound();
-	render(<BottomBar onPlay={() => {}} onOpenReplay={onOpenReplay} />);
+	render(<BottomBar onPlay={() => {}} onOpenGameInfo={() => {}} onOpenReplay={onOpenReplay} />);
 
 	fireEvent.click(screen.getByRole("button", { name: "Menu" }));
 	fireEvent.click(screen.getByRole("menuitem", { name: /replay last round/i }));
@@ -159,8 +159,19 @@ it("opens the replay and closes the menu when Replay last round is chosen", () =
 it("does not offer a replay for a round with no simulation id (a shared round)", () => {
 	useRoundStore.getState().startRound(makeRound({ simId: undefined }));
 	useRoundStore.getState().finishRound();
-	render(<BottomBar onPlay={() => {}} onOpenReplay={() => {}} />);
+	render(<BottomBar onPlay={() => {}} onOpenGameInfo={() => {}} onOpenReplay={() => {}} />);
 
 	fireEvent.click(screen.getByRole("button", { name: "Menu" }));
 	expect(screen.getByRole("menuitem", { name: /replay last round/i })).toBeDisabled();
+});
+
+it("opens the game info from the menu, before any round has been played, and closes the menu", () => {
+	const onOpenGameInfo = vi.fn();
+	render(<BottomBar onPlay={() => {}} onOpenGameInfo={onOpenGameInfo} onOpenReplay={() => {}} />);
+
+	fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+	fireEvent.click(screen.getByRole("menuitem", { name: "Game info" }));
+
+	expect(onOpenGameInfo).toHaveBeenCalledOnce();
+	expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 });

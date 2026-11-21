@@ -8,6 +8,7 @@ import gameplayBgMobile from "@assets/images/gameplay-bg-mobile.webp";
 import { BottomBar } from "@components/bottom-bar";
 import { DebugDock } from "@components/debug-dock";
 import { DiceScene } from "@components/dice-scene";
+import { GameInfoModal } from "@components/game-info";
 import { LoadingScreen } from "@components/loading-screen";
 import { ModeSwitch } from "@components/mode-switch";
 import { ReplayOverlay, ReplayScreen } from "@components/replay";
@@ -64,6 +65,8 @@ export function App() {
 	// The last round's replay, opened from the menu over the live game.
 	const [replayOpen, setReplayOpen] = useState(false);
 	const closeReplay = useCallback(() => setReplayOpen(false), []);
+	const [gameInfoOpen, setGameInfoOpen] = useState(false);
+	const closeGameInfo = useCallback(() => setGameInfoOpen(false), []);
 
 	// Debug "Hide UI": clean screenshots of the board. Esc brings the UI back.
 	const [uiHidden, setUiHidden] = useState(false);
@@ -97,8 +100,13 @@ export function App() {
 			{phase === "game" && !REPLAY && replayOpen && <ReplayOverlay onClose={closeReplay} />}
 			{phase === "game" && !REPLAY && !replayOpen && !uiHidden && <RoundHud />}
 			{phase === "game" && !REPLAY && !replayOpen && !uiHidden && (
-				<BottomBar onPlay={placeBet} onOpenReplay={() => setReplayOpen(true)} />
+				<BottomBar
+					onPlay={placeBet}
+					onOpenGameInfo={() => setGameInfoOpen(true)}
+					onOpenReplay={() => setReplayOpen(true)}
+				/>
 			)}
+			{phase === "game" && !REPLAY && gameInfoOpen && <GameInfoModal onClose={closeGameInfo} />}
 
 			{DEBUG && !REPLAY && !uiHidden && <DebugDock onHideUi={() => setUiHidden(true)} />}
 			{MODE_TOGGLE && !REPLAY && !uiHidden && <ModeSwitch />}
