@@ -107,3 +107,56 @@ it("shows an eliminated die as out in the scoreboard", () => {
 	const rows = within(screen.getByRole("table", { name: "Scores" })).getAllByRole("row");
 	expect(within(rows[4]).getByText("out")).toBeInTheDocument(); // the eliminated die sorts last
 });
+
+it("announces what the winning die earned in the payout banner, with its multiplier, only for a win", () => {
+	clock.now = afterReplay;
+	const banner = (bonus: "twenty" | "bullseye" | "max" | null, payoutMultiplier?: number) => {
+		useRoundStore.setState({
+			round: round(["red"], {
+				payoutMultiplier,
+				dice: makeDiceRound({ winners: ["red"], duration: 4, dice: makeDice(), bonus })
+			})
+		});
+		return render(<RoundHud />);
+	};
+
+	for (const [bonus, multiplier, label, shown] of [
+		["twenty", 5, "Rolled a 20!", "5.00x"],
+		["bullseye", 7, "Bullseye!", "7.00x"],
+		["max", 50, "A 20 in the bullseye! Max win!", "50.00x"]
+	] as const) {
+		const { unmount } = banner(bonus, multiplier);
+		expect(screen.getByRole("status")).toHaveTextContent(`${label}${shown}`);
+		// Label and multiplier share one element, which carries the tier its gradient is chosen by.
+		expect(screen.getByText(label).closest("[data-tier]")).toBe(screen.getByText(shown).closest("[data-tier]"));
+		expect(screen.getByText(label).closest("[data-tier]")).toHaveAttribute("data-tier", bonus);
+		unmount();
+	}
+
+	banner(null, 3.22);
+	expect(screen.getByRole("status")).toHaveTextContent(/^Winner \$7\.60$/); // a plain win shows no tier
+});
+
+it("names the bonus without a multiplier when the round does not say one (a shared round)", () => {
+	clock.now = afterReplay;
+	useRoundStore.setState({
+		round: round(["red"], { dice: makeDiceRound({ winners: ["red"], duration: 4, dice: makeDice(), bonus: "twenty" }) })
+	});
+	render(<RoundHud />);
+
+	expect(screen.getByRole("status")).toHaveTextContent("Rolled a 20!");
+	expect(screen.getByRole("status")).not.toHaveTextContent("x");
+});
+
+it("announces nothing for a bet that lost, even when the winner earned a bonus", () => {
+	clock.now = afterReplay;
+	useRoundStore.setState({
+		round: round(["green"], {
+			dice: makeDiceRound({ winners: ["green"], duration: 4, dice: makeDice(), bonus: "max" })
+		})
+	});
+	render(<RoundHud />);
+
+	expect(screen.getByRole("status")).toHaveTextContent("No win");
+	expect(screen.queryByText(/Max win/)).not.toBeInTheDocument();
+});

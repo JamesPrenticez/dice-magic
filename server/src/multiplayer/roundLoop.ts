@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { getForcedOutcome } from "../debug-state.ts";
 import { HttpError } from "../http.ts";
 import { fromCents, toCents } from "../money.ts";
-import { loadOdds, type Odds, payoutMultiplier } from "../odds.ts";
+import { loadOdds, type Odds, payoutMultiplier, type Scored } from "../odds.ts";
 import { generateSeed, hashSeed } from "../rng.ts";
 import { type DiceOutcome, type DicePlayback, rollDiceRound } from "../rounds.ts";
 import { adjustBalance, type Session } from "../sessions.ts";
@@ -38,7 +38,7 @@ export interface BetView {
 	colour: Colour;
 	stake: string;
 	status: BetStatus;
-	/** What the bet pays if its colour wins alone — the server's figure, so the client never needs the odds. */
+	/** What the bet pays if its colour wins alone with a plain win (a 20 or the bullseye pays more) — the server's figure, so the client never needs the odds. */
 	potentialPayout: string;
 	/** Present once the round has settled: 0.00 for a loss, the stake for a refund. */
 	payout?: string;
@@ -102,14 +102,15 @@ const defaultRoll: Roll = (number, serverSeed) => rollDiceRound(serverSeed, CLIE
 export const payoutCents = (stakeCents: number, multiplier: number): number => Math.round(stakeCents * multiplier);
 
 /**
- * Settles bets against the winners at the SDK's odds: winners are paid, losers pay nothing, and if every die was
- * eliminated nobody won so every stake is refunded. Idempotent per bet — only `open` bets move, so calling it twice
- * cannot pay twice.
+ * Settles bets against the round's outcome at the SDK's odds: winners are paid by what their die earned, losers pay
+ * nothing, and if every die was eliminated nobody won so every stake is refunded. Idempotent per bet — only `open`
+ * bets move, so calling it twice cannot pay twice.
  */
-export function settleBets(bets: Bet[], winners: Colour[], odds: Odds): void {
+export function settleBets(bets: Bet[], outcome: Scored, odds: Odds): void {
+	const { winners } = outcome;
 	for (const bet of bets) {
 		if (bet.status !== "open") continue;
-		const multiplier = payoutMultiplier(odds, bet.colour, winners);
+		const multiplier = payoutMultiplier(odds, bet.colour, outcome);
 		bet.status = winners.length === 0 ? "refunded" : multiplier > 0 ? "won" : "lost";
 		bet.payoutCents = payoutCents(bet.stakeCents, multiplier);
 		if (bet.payoutCents > 0) adjustBalance(bet.session, bet.payoutCents);
@@ -215,7 +216,7 @@ export function createRoundLoop(opts: { timing?: Partial<Timing>; roll?: Roll; o
 	}
 
 	function settle() {
-		settleBets([...round.bets.values()], (round.outcome as DiceOutcome).winners, odds());
+		settleBets([...round.bets.values()], round.outcome as DiceOutcome, odds());
 		round.phase = "results";
 		round.deadline = Date.now() + timing().results;
 		const done = snapshot();
@@ -243,7 +244,7 @@ export function createRoundLoop(opts: { timing?: Partial<Timing>; roll?: Roll; o
 			colour: bet.colour,
 			stake: fromCents(bet.stakeCents),
 			status: bet.status,
-			potentialPayout: fromCents(payoutCents(bet.stakeCents, odds().win["1"]))
+			potentialPayout: fromCents(payoutCents(bet.stakeCents, odds().win.base["1"]))
 		};
 		if (bet.status !== "open") v.payout = fromCents(bet.payoutCents);
 		return v;

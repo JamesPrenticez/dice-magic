@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import styled, { keyframes } from "styled-components";
+import styled, { css, keyframes } from "styled-components";
 
 import { GAME_MODE } from "@constants/config";
 import { useNow } from "@hooks/useNow";
@@ -7,6 +7,7 @@ import { useRoundStage } from "@hooks/useRoundStage";
 import { useBalanceStore } from "@stores/balanceStore";
 import { useRoundStore } from "@stores/roundStore";
 import { useSharedRoundStore } from "@stores/sharedRoundStore";
+import type { Bonus } from "@type/api";
 import { breakpoint } from "@utils/breakpoint";
 import { formatDecimalMoney } from "@utils/formatMoney";
 import { betResult } from "@utils/playback";
@@ -135,6 +136,53 @@ const PayoutAmount = styled.span`
 	color: var(--color-white);
 `;
 
+/** What the winning die earned, in words: the book says which, the screen only announces it. */
+const BONUS_LABEL: Record<Bonus, string> = {
+	twenty: "Rolled a 20!",
+	bullseye: "Bullseye!",
+	max: "A 20 in the bullseye! Max win!"
+};
+
+/** One gradient of the dice colours per tier (styles/colors.css), wider with the payout. */
+const TIER_GRADIENT: Record<Bonus, string> = {
+	twenty: "var(--gradient-tier-twenty)",
+	bullseye: "var(--gradient-tier-bullseye)",
+	max: "var(--gradient-tier-max)"
+};
+
+const scroll = keyframes`
+	to {
+		background-position: -200% 0;
+	}
+`;
+
+/* The gradient is the text: painted on the box and clipped to the letters. The max win's scrolls. */
+const BonusTier = styled.span<{ $bonus: Bonus }>`
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: center;
+	gap: var(--spacing-xs) var(--spacing-sm);
+	margin-top: var(--spacing-xs);
+	background: ${p => TIER_GRADIENT[p.$bonus]};
+	background-size: ${p => (p.$bonus === "max" ? "200% 100%" : "100% 100%")};
+	background-clip: text;
+	-webkit-background-clip: text;
+	color: transparent;
+	font: ${p => (p.$bonus === "max" ? "var(--font-display-md)" : "var(--font-display-sm)")};
+	text-transform: uppercase;
+	filter: saturate(1.8) brightness(1.3) drop-shadow(0 0 0.8rem color-mix(in srgb, var(--color-white) 30%, transparent));
+	${p =>
+		p.$bonus === "max" &&
+		css`
+			animation: ${scroll} 2.4s linear infinite;
+		`}
+`;
+
+const Multiplier = styled.span`
+	font-size: 1.5em;
+`;
+
 /**
  * The round's status in words: the announced throwing order, the dice rolling, then the winner — plus the player's own
  * bet and, once the dice have settled, how it came out. Everything shown is the server's word from roundStore; the
@@ -211,6 +259,12 @@ export function RoundHud({ currency: currencyOverride }: { currency?: string }) 
 					{result === "lost" && "No win"}
 					{result === "refunded" && "Stake refunded"}
 					{result !== "lost" && <PayoutAmount> {money(round.payout ?? "0.00")}</PayoutAmount>}
+					{result === "won" && round.dice.bonus && (
+						<BonusTier $bonus={round.dice.bonus} data-tier={round.dice.bonus}>
+							{BONUS_LABEL[round.dice.bonus]}
+							{round.payoutMultiplier !== undefined && <Multiplier>{round.payoutMultiplier.toFixed(2)}x</Multiplier>}
+						</BonusTier>
+					)}
 				</PayoutBanner>
 			)}
 		</>

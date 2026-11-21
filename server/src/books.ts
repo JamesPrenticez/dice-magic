@@ -85,32 +85,48 @@ export function getBook(dir: string, mode: string, id: number): { book: Book; co
 	return i === -1 ? null : { book: bookAt(m, i), cost: m.cost };
 }
 
-/**
- * Picks a book from `mode` at random, in proportion to its weight. With `accept`, keeps drawing until a book passes it
- * (dev-only forced outcomes); gives up after `attempts` draws and returns the last one.
- */
-export function pickBook(dir: string, mode: string, accept?: (book: Book) => boolean, attempts = 500): Book {
-	const m = modeOf(dir, mode);
-	const total = m.cumulative[m.cumulative.length - 1];
-	let book!: Book;
-	for (let i = 0; i < (accept ? attempts : 1); i++) {
-		const draw = randomInt(total);
-		let lo = 0;
-		let hi = m.cumulative.length - 1;
-		while (lo < hi) {
-			const mid = (lo + hi) >> 1;
-			if (m.cumulative[mid] > draw) hi = mid;
-			else lo = mid + 1;
-		}
-		book = bookAt(m, lo);
-		if (book.payoutMultiplier !== m.multipliers[lo]) {
-			throw new Error(
-				`${mode}: book ${book.id} pays ${book.payoutMultiplier} but its lookup row says ${m.multipliers[lo]}`
-			);
-		}
-		if (!accept || accept(book)) break;
+/** The book at row `i`, refusing one whose lookup row disagrees with it about what it pays. */
+function checked(mode: string, m: Mode, i: number): Book {
+	const book = bookAt(m, i);
+	if (book.payoutMultiplier !== m.multipliers[i]) {
+		throw new Error(
+			`${mode}: book ${book.id} pays ${book.payoutMultiplier} but its lookup row says ${m.multipliers[i]}`
+		);
 	}
 	return book;
+}
+
+/** Picks a book from `mode` at random, in proportion to its weight. */
+export function pickBook(dir: string, mode: string): Book {
+	const m = modeOf(dir, mode);
+	const draw = randomInt(m.cumulative[m.cumulative.length - 1]);
+	let lo = 0;
+	let hi = m.cumulative.length - 1;
+	while (lo < hi) {
+		const mid = (lo + hi) >> 1;
+		if (m.cumulative[mid] > draw) hi = mid;
+		else lo = mid + 1;
+	}
+	return checked(mode, m, lo);
+}
+
+/**
+ * A random book from `mode` that passes `accept`, or null if none does. For dev-forced outcomes, where the wanted round
+ * can be rare (a jackpot is about one book in a thousand), so drawing by weight until one fits would often give up:
+ * this tries every book, in random order, and ignores the weights.
+ */
+export function findBook(dir: string, mode: string, accept: (book: Book) => boolean): Book | null {
+	const m = modeOf(dir, mode);
+	const order = m.ids.map((_, i) => i);
+	for (let i = order.length - 1; i > 0; i--) {
+		const j = randomInt(i + 1);
+		[order[i], order[j]] = [order[j], order[i]];
+	}
+	for (const i of order) {
+		const book = checked(mode, m, i);
+		if (accept(book)) return book;
+	}
+	return null;
 }
 
 /** Forgets every loaded mode, so the next pick reads the files again (tests point `dir` somewhere new). */

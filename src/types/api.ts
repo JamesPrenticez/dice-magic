@@ -42,6 +42,9 @@ export interface DiceResult {
 	orientation: Quat;
 }
 
+/** What the paying die earned beyond a plain win: a 20, a place in the bullseye, or both (the max win). */
+export type Bonus = "twenty" | "bullseye" | "max";
+
 /** One pre-simulated round — what a book's `diceRound` event carries. The client only replays it. */
 export interface DiceRound {
 	/** Physics configuration the round was simulated with. */
@@ -52,6 +55,9 @@ export interface DiceRound {
 	dice: DiceResult[];
 	/** Surviving colours sharing the highest score; empty if every die was eliminated. */
 	winners: Colour[];
+	/** What the die that pays earned (the bettor's own if it won, else the winner's): null for a plain win or none. Only
+	 *  a single-player book says; a shared round does not. */
+	bonus?: Bonus | null;
 	keyframeHz: number;
 	/** keyframes[frame][colourIndex] = [x, y, z, qw, qx, qy, qz]. */
 	keyframes: number[][][];
@@ -153,6 +159,9 @@ export interface Round {
 	stake?: string;
 	/** Decimal string — what the round pays (0.00 for a loss, the stake for a refund). */
 	payout?: string;
+	/** What the round pays as a multiple of the stake, as the server priced it (3.22 is 3.22x). Display only: a shared
+	 *  round does not say. */
+	payoutMultiplier?: number;
 	/** Still has to be ended to pay out. */
 	active: boolean;
 	dice: DiceRound;
@@ -191,9 +200,11 @@ export interface PlayResult extends Balance {
 
 // --- Dev controls — /api/debug/*, gated by VITE_DEBUG, absent in production ---
 
-/** Only picks rounds this colour wins alone. `{}` clears the override. */
+/** Only picks rounds this colour wins alone, and/or whose paying die earned this bonus (with no colour, the bettor's
+ *  own die: they must win it). `{}` clears the override. */
 export interface ForcedOutcome {
 	winner?: Colour;
+	bonus?: Bonus;
 }
 
 export interface DebugSimulation {

@@ -9,9 +9,15 @@ from src.config.paths import PATH_TO_GAMES
 
 COLOURS = ["red", "green", "blue", "purple"]
 
-# The odds live here and nowhere else: a lone winner pays this many times the stake; tied winners split it; if every
-# die is eliminated the stake is refunded (1x); anything else pays 0.
-WIN_MULTIPLIER = 3.8
+# The odds live here and nowhere else. A winning die pays by what it shows and where it rests, as a multiple of the stake:
+# a plain win, a win on a 20, a win inside the bullseye (within BULLSEYE_RADIUS_CM of the centre), or a 20 inside the
+# bullseye, which is the max win. Tied winners split their die's payout; if every die is eliminated the stake is
+# refunded (1x); anything else pays 0. The plain win is solved so the game's RTP lands on `rtp` below.
+BASE_MULTIPLIER = 3.22
+TWENTY_MULTIPLIER = 5.0
+BULLSEYE_MULTIPLIER = 7.0
+MAX_WIN_MULTIPLIER = 50.0
+BULLSEYE_RADIUS_CM = 2.0
 REFUND_MULTIPLIER = 1.0
 
 
@@ -23,9 +29,10 @@ class GameConfig(Config):
         self.game_id = "dice_magic"
         self.provider_numer = 0
         self.working_name = "Dice Magic"
-        self.wincap = WIN_MULTIPLIER
+        self.wincap = MAX_WIN_MULTIPLIER
         self.win_type = "other"
-        self.rtp = 0.95
+        # Stake requires every mode's RTP between 96.0% and 96.7%: aim for the middle of the band.
+        self.rtp = 0.963
         self.construct_paths()
         self.rounds_path = os.path.join(PATH_TO_GAMES, self.game_id, "rounds")
 

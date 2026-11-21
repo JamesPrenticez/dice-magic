@@ -1,11 +1,11 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { DebugDock } from "./DebugDock";
 
 const controller = vi.hoisted(() => ({
 	addDevFunds: vi.fn(),
-	forceWinner: vi.fn(),
+	forceRound: vi.fn(),
 	resetDevBalance: vi.fn(),
 	resetDevSession: vi.fn()
 }));
@@ -14,7 +14,7 @@ vi.mock("@components/system/debugController", () => controller);
 beforeEach(() => {
 	vi.resetAllMocks();
 	controller.addDevFunds.mockResolvedValue(undefined);
-	controller.forceWinner.mockResolvedValue(undefined);
+	controller.forceRound.mockResolvedValue(undefined);
 	controller.resetDevBalance.mockResolvedValue(undefined);
 	controller.resetDevSession.mockResolvedValue(undefined);
 });
@@ -66,22 +66,57 @@ it("shows the server's complaint when the amount is refused", async () => {
 	expect(await screen.findByText("amount must be a decimal string above 0")).toBeInTheDocument();
 });
 
-it("forces the typed winner and says so", async () => {
+const optionsOf = (name: string) =>
+	within(screen.getByRole("combobox", { name }))
+		.getAllByRole("option")
+		.map(option => option.textContent);
+
+it("picks the winner from a drop-down of the four colours, not a free text field", () => {
+	openMenu();
+
+	expect(optionsOf("Force winner")).toEqual(["Any colour", "Red", "Green", "Blue", "Purple"]);
+	expect(screen.getByRole("combobox", { name: "Force winner" })).toHaveValue("");
+});
+
+it("forces the chosen winner and says so", async () => {
 	openMenu();
 
 	fireEvent.change(screen.getByLabelText("Force winner"), { target: { value: "purple" } });
 	fireEvent.click(screen.getByRole("button", { name: "Force" }));
 
-	expect(controller.forceWinner).toHaveBeenCalledWith("purple");
+	expect(controller.forceRound).toHaveBeenCalledWith("purple", "");
 	expect(await screen.findByText("forcing purple")).toBeInTheDocument();
 });
 
-it("clears the pin when the field is empty", async () => {
+it("offers the three bonuses, named as the menu names them", () => {
 	openMenu();
+
+	expect(optionsOf("Force bonus")).toEqual(["No bonus", "20 roll", "Bullseye", "Jackpot"]);
+});
+
+it("forces a bonus on its own, or with a winner, and says which", async () => {
+	openMenu();
+
+	fireEvent.change(screen.getByLabelText("Force bonus"), { target: { value: "max" } });
+	fireEvent.click(screen.getByRole("button", { name: "Force" }));
+	expect(controller.forceRound).toHaveBeenLastCalledWith("", "max");
+	expect(await screen.findByText("forcing Jackpot")).toBeInTheDocument();
+
+	fireEvent.change(screen.getByLabelText("Force winner"), { target: { value: "red" } });
+	fireEvent.change(screen.getByLabelText("Force bonus"), { target: { value: "twenty" } });
+	fireEvent.click(screen.getByRole("button", { name: "Force" }));
+	expect(controller.forceRound).toHaveBeenLastCalledWith("red", "twenty");
+	expect(await screen.findByText("forcing red + 20 roll")).toBeInTheDocument();
+});
+
+it("clears the pin when both drop-downs are on their first option", async () => {
+	openMenu();
+	fireEvent.change(screen.getByLabelText("Force bonus"), { target: { value: "bullseye" } });
+	fireEvent.change(screen.getByLabelText("Force bonus"), { target: { value: "" } });
 
 	fireEvent.click(screen.getByRole("button", { name: "Force" }));
 
-	expect(controller.forceWinner).toHaveBeenCalledWith("");
+	expect(controller.forceRound).toHaveBeenCalledWith("", "");
 	expect(await screen.findByText("unforced")).toBeInTheDocument();
 });
 

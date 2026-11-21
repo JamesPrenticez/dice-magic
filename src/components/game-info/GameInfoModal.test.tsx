@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
-import { MAX_WIN_MULTIPLIER, REFUND_MULTIPLIER, RTP_PERCENT, WIN_PAYOUTS } from "@constants/rules";
+import { BULLSEYE_RADIUS_CM, MAX_WIN_MULTIPLIER, REFUND_MULTIPLIER, RTP_PERCENT, WIN_PAYOUTS } from "@constants/rules";
 
 import { GameInfoModal, GENERAL_DISCLAIMER } from "./GameInfoModal";
 
@@ -44,7 +44,9 @@ it("gives each colour its own card with the cost, RTP and max win of that mode",
 
 	expect(cards).toHaveLength(4);
 	expect(cards.map(card => card.textContent)).toEqual(
-		["red", "green", "blue", "purple"].map(c => `${c}Cost 1.00xRTP 95.00%Max win 3.80x`)
+		["red", "green", "blue", "purple"].map(
+			c => `${c}Cost 1.00xRTP ${RTP_PERCENT.toFixed(2)}%Max win ${MAX_WIN_MULTIPLIER.toFixed(2)}x`
+		)
 	);
 });
 
@@ -72,16 +74,38 @@ it("states what a bet costs and every payout, from the rules constants", () => {
 	open();
 	expect(screen.getByRole("region", { name: "Bet modes" })).toHaveTextContent("1.00x");
 
+	const x = (n: number) => `${n.toFixed(2)}x`;
 	const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
-	expect(rows.map(row => row.textContent)).toEqual([
-		"Your colour wins alone3.80x",
-		"2 colours tie1.90x",
-		"3 colours tie1.27x",
-		"4 colours tie0.95x",
-		"Every die eliminated1.00x (stake returned)"
+	const cells = rows.map(row => within(row).getAllByRole("cell"));
+
+	expect(cells.map(([, pays]) => pays.textContent)).toEqual([
+		x(WIN_PAYOUTS.base),
+		x(WIN_PAYOUTS.twenty),
+		x(WIN_PAYOUTS.bullseye),
+		x(WIN_PAYOUTS.max),
+		`${x(REFUND_MULTIPLIER)} (stake returned)`
 	]);
-	expect(Object.keys(WIN_PAYOUTS)).toHaveLength(4);
-	expect(REFUND_MULTIPLIER).toBe(1);
+	expect(cells.map(([result]) => result.textContent?.replace(/^\d+/, ""))).toEqual([
+		"A plain win",
+		"A win on a 20",
+		"A win in the bullseye",
+		"A win on a 20 in the bullseye (max win)",
+		"Every die eliminated"
+	]);
+	expect(screen.getByRole("region", { name: "Payouts" })).toHaveTextContent("divided by the number tied");
+});
+
+it("explains the bonus wins with the numbers from the rules, and a diagram of the bullseye", () => {
+	open();
+	const bonus = screen.getByRole("region", { name: "Bonus wins" });
+
+	expect(bonus).toHaveTextContent(`A 20 pays ${WIN_PAYOUTS.twenty.toFixed(2)}x`);
+	expect(bonus).toHaveTextContent(`within ${BULLSEYE_RADIUS_CM} cm of the centre`);
+	expect(bonus).toHaveTextContent(`pays ${WIN_PAYOUTS.bullseye.toFixed(2)}x`);
+	expect(bonus).toHaveTextContent(`max win, ${WIN_PAYOUTS.max.toFixed(2)}x`);
+	expect(
+		within(bonus).getByRole("img", { name: /within 2 cm of the centre of the arena, is in the bullseye/ })
+	).toBeInTheDocument();
 });
 
 it("states the RTP and the maximum win", () => {

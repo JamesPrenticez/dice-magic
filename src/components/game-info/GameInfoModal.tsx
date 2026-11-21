@@ -8,11 +8,18 @@ import step1 from "@assets/game-info/step-1-bet.webp";
 import step2 from "@assets/game-info/step-2-roll.webp";
 import step3 from "@assets/game-info/step-3-result.webp";
 import { COLOURS } from "@constants/dice";
-import { COST_MULTIPLIER, MAX_WIN_MULTIPLIER, REFUND_MULTIPLIER, RTP_PERCENT, WIN_PAYOUTS } from "@constants/rules";
+import {
+	BULLSEYE_RADIUS_CM,
+	COST_MULTIPLIER,
+	MAX_WIN_MULTIPLIER,
+	REFUND_MULTIPLIER,
+	RTP_PERCENT,
+	WIN_PAYOUTS
+} from "@constants/rules";
 import { CloseButton, ICONS, Overlay } from "@game-ui";
 import { breakpoint } from "@utils/breakpoint";
 
-import { DieIcon, EliminationDiagram, ScoringDiagram, TieIcon } from "./diagrams";
+import { BullseyeDiagram, DieIcon, EliminationDiagram, ScoringDiagram, TieIcon, TierIcon } from "./diagrams";
 
 /** Stake's template disclaimer (approval guideline "General disclaimer"): every point in it must be conveyed. */
 export const GENERAL_DISCLAIMER =
@@ -24,6 +31,14 @@ const ART = import.meta.glob<string>("/src/assets/game-info/art/*.webp", { eager
 const art = (name: string): string | undefined => ART[`/src/assets/game-info/art/${name}.webp`];
 
 const times = (multiplier: number) => `${multiplier.toFixed(2)}x`;
+
+/** The paytable, one row per payout, plainest first. */
+const PAYOUT_ROWS = [
+	{ tier: "base", label: "A plain win", twenty: false, bullseye: false },
+	{ tier: "twenty", label: "A win on a 20", twenty: true, bullseye: false },
+	{ tier: "bullseye", label: "A win in the bullseye", twenty: false, bullseye: true },
+	{ tier: "max", label: "A win on a 20 in the bullseye (max win)", twenty: true, bullseye: true }
+] as const;
 
 const Panel = styled.div`
 	display: flex;
@@ -222,6 +237,10 @@ const Result = styled.span`
 	display: flex;
 	align-items: center;
 	gap: var(--spacing-sm);
+
+	svg {
+		flex-shrink: 0;
+	}
 `;
 
 const Controls = styled.dl`
@@ -335,8 +354,8 @@ export function GameInfoModal({ onClose }: { onClose: () => void }) {
 							</li>
 						</Steps>
 						<p>
-							If several colours tie for the highest score they share the win, and each pays less (see Payouts). If
-							every die is eliminated there is no winner and your stake is returned. Otherwise a losing bet is lost.
+							If several colours tie for the highest score they split the payout of their die equally. If every die is
+							eliminated there is no winner and your stake is returned. Otherwise a losing bet is lost.
 						</p>
 						<p>
 							The server decides the result of every round before the dice are thrown. The animation only shows it, and
@@ -360,6 +379,22 @@ export function GameInfoModal({ onClose }: { onClose: () => void }) {
 							<figure>
 								<EliminationDiagram className="diagram" />
 								<figcaption>A die whose centre leaves the arena is out</figcaption>
+							</figure>
+						</Diagrams>
+					</section>
+
+					<section aria-label="Bonus wins">
+						<h3>Bonus wins</h3>
+						<p>
+							A winning die pays more for what it shows and where it rests. <b>A 20</b> pays{" "}
+							<b>{times(WIN_PAYOUTS.twenty)}</b>. <b>The bullseye</b>, within {BULLSEYE_RADIUS_CM} cm of the centre of
+							the arena, pays <b>{times(WIN_PAYOUTS.bullseye)}</b>. <b>A 20 inside the bullseye</b> is the max win,{" "}
+							<b>{times(WIN_PAYOUTS.max)}</b>. A plain win pays <b>{times(WIN_PAYOUTS.base)}</b>.
+						</p>
+						<Diagrams>
+							<figure>
+								<BullseyeDiagram className="diagram" />
+								<figcaption>A 20 within {BULLSEYE_RADIUS_CM} cm of the centre is the max win</figcaption>
 							</figure>
 						</Diagrams>
 					</section>
@@ -388,7 +423,10 @@ export function GameInfoModal({ onClose }: { onClose: () => void }) {
 
 					<section aria-label="Payouts">
 						<h3>Payouts</h3>
-						<p>What a winning bet pays, as a multiple of your stake, by how many colours tie for the highest score.</p>
+						<p>
+							What a winning bet pays, as a multiple of your stake. If colours tie for the highest score, each pays its
+							die's payout divided by the number tied.
+						</p>
 						<Table>
 							<thead>
 								<tr>
@@ -397,15 +435,15 @@ export function GameInfoModal({ onClose }: { onClose: () => void }) {
 								</tr>
 							</thead>
 							<tbody>
-								{Object.entries(WIN_PAYOUTS).map(([tied, pays]) => (
-									<tr key={tied}>
+								{PAYOUT_ROWS.map(({ tier, label, twenty, bullseye }) => (
+									<tr key={tier}>
 										<td>
 											<Result>
-												<TieIcon winners={Number(tied)} />
-												{tied === "1" ? "Your colour wins alone" : `${tied} colours tie`}
+												<TierIcon twenty={twenty} bullseye={bullseye} />
+												{label}
 											</Result>
 										</td>
-										<td>{times(pays)}</td>
+										<td>{times(WIN_PAYOUTS[tier])}</td>
 									</tr>
 								))}
 								<tr>
@@ -428,7 +466,8 @@ export function GameInfoModal({ onClose }: { onClose: () => void }) {
 							<b>RTP:</b> {RTP_PERCENT.toFixed(2)}% for every colour.
 						</p>
 						<p>
-							<b>Max win:</b> {times(MAX_WIN_MULTIPLIER)} your bet for every colour, when your colour wins alone.
+							<b>Max win:</b> {times(MAX_WIN_MULTIPLIER)} your bet for every colour, when your colour wins on a 20
+							inside the bullseye.
 						</p>
 					</section>
 

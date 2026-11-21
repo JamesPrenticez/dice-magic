@@ -2,7 +2,8 @@ import { expect, test } from "@playwright/test";
 
 import { placeBet, settledBalance } from "./helpers";
 
-// Book 0 is a round red wins alone (3.8x for red, nothing for the others), so its replay is known without dealing a bet.
+// Book 0 is a plain win for red (3.22x for red, nothing for the others), so its replay is known without dealing a bet.
+// Red's books 32, 39 and 59 are a 20, a bullseye and a 20 in the bullseye: 5x, 7x and the 50x max win.
 const replayUrl = (mode: string, event: number | string, amount = 2_000_000) =>
 	`/?replay=true&game=dice-magic&version=1&mode=${mode}&event=${event}&amount=${amount}`;
 
@@ -38,13 +39,29 @@ test("Play replays the round exactly as dealt, keeps the win in view, and Play a
 	await expect(page.getByRole("table", { name: "Scores" }).getByRole("row", { name: /red/ })).toContainText("★", {
 		timeout: 30_000
 	});
-	await expect(page.getByText("Payout").locator("..")).toContainText("3.80x");
-	await expect(page.getByText("Win", { exact: true }).locator("..")).toContainText("$7.60");
+	await expect(page.getByText("Payout").locator("..")).toContainText("3.22x");
+	await expect(page.getByText("Win", { exact: true }).locator("..")).toContainText("$6.44");
 
 	await page.getByRole("button", { name: "Play again", exact: true }).click();
 	await expect(page.getByRole("button", { name: "Play again", exact: true })).toHaveCount(0);
 	await expect(page.getByText("Throwing order")).toBeVisible();
 });
+
+for (const [event, label, multiplier, announced] of [
+	[32, "a win on a 20", "5.00x", "Rolled a 20!"],
+	[39, "a win in the bullseye", "7.00x", "Bullseye!"],
+	[59, "a 20 in the bullseye", "50.00x", "A 20 in the bullseye! Max win!"]
+] as const) {
+	test(`replaying ${label} pays ${multiplier} and announces it`, async ({ page }) => {
+		await page.goto(replayUrl("red", event, 1_000_000));
+		await page.getByRole("button", { name: "Play", exact: true }).click();
+
+		await expect(page.getByRole("button", { name: "Play again", exact: true })).toBeVisible({ timeout: 45_000 });
+		await expect(page.getByText("Payout").locator("..")).toContainText(multiplier);
+		await expect(page.getByRole("status")).toContainText(announced);
+		await expect(page.getByRole("status")).toContainText(multiplier);
+	});
+}
 
 test("a losing replay shows no win", async ({ page }) => {
 	await page.goto(replayUrl("green", 0));

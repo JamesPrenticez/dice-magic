@@ -13,6 +13,9 @@ import { toCents } from "../money.ts";
 import { adjustBalance, requireSession, resetBalances, resetSessions } from "../sessions.ts";
 import { COLOURS } from "../sim/config.ts";
 
+/** The bonus payouts a round can be forced to carry (a plain win is just a win). */
+const BONUSES: readonly string[] = ["twenty", "bullseye", "max"];
+
 /** The most one add-funds call may credit — a sanity cap, not a game rule. */
 const MAX_FUNDS = "1000000.00";
 const MAX_FUNDS_CENTS = toCents(MAX_FUNDS);
@@ -29,13 +32,20 @@ function optNumber(value: unknown, field: string, min = 0): number | undefined {
 if (config.debugControls) {
 	route("GET", "/api/debug/state", () => getDebugState());
 
-	// Body: { winner? } — a colour; every round is re-rolled until that colour wins alone. {} clears it.
+	// Body: { winner?, bonus? } — a colour that must win alone, and/or a bonus payout (twenty, bullseye, max) the paying
+	// die must have earned (see ForcedOutcome). {} clears it.
 	route("POST", "/api/debug/force-outcome", ctx => {
-		const { winner } = (ctx.body ?? {}) as { winner?: unknown };
+		const { winner, bonus } = (ctx.body ?? {}) as { winner?: unknown; bonus?: unknown };
 		if (winner != null && (typeof winner !== "string" || !(COLOURS as readonly string[]).includes(winner))) {
 			throw new HttpError(400, "invalid_debug_request", `winner must be one of: ${COLOURS.join(", ")}`);
 		}
-		setForcedOutcome(winner ? { winner: winner as string } : {});
+		if (bonus != null && (typeof bonus !== "string" || !BONUSES.includes(bonus))) {
+			throw new HttpError(400, "invalid_debug_request", `bonus must be one of: ${BONUSES.join(", ")}`);
+		}
+		setForcedOutcome({
+			...(winner ? { winner: winner as string } : {}),
+			...(bonus ? { bonus: bonus as string } : {})
+		});
 		return getDebugState();
 	});
 

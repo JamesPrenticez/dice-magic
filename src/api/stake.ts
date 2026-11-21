@@ -88,6 +88,7 @@ function toRound(round: RgsRound): Round {
 		colour: round.mode,
 		stake: fromMicro(round.amount),
 		payout: fromMicro(round.payout),
+		payoutMultiplier: round.payoutMultiplier,
 		active: round.active,
 		dice: replay
 	};

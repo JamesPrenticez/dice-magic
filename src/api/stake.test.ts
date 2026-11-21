@@ -165,6 +165,7 @@ describe("the round", () => {
 			colour: "red",
 			stake: "1.00",
 			payout: "3.80",
+			payoutMultiplier: 3.8,
 			active: true,
 			dice: {
 				version: "physics-v1",

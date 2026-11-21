@@ -4,16 +4,19 @@
 // No imports and no aliases: that test loads this file straight from the server.
 
 /** Return to player of every colour's bet mode, in percent. */
-export const RTP_PERCENT = 95;
+export const RTP_PERCENT = 96.3;
 
-/** What a winning colour pays, as a multiple of the stake, by how many colours tied for the highest score. */
-export const WIN_PAYOUTS: Readonly<Record<number, number>> = { 1: 3.8, 2: 1.9, 3: 1.27, 4: 0.95 };
+/** What a winning die pays, as a multiple of the stake, when its colour wins alone. Tied winners split it equally. */
+export const WIN_PAYOUTS = { base: 3.22, twenty: 5, bullseye: 7, max: 50 } as const;
+
+/** A die whose centre rests this close to the centre of the arena (cm, the edge included) is in the bullseye. */
+export const BULLSEYE_RADIUS_CM = 2;
 
 /** Paid when every die is eliminated: the stake back. */
 export const REFUND_MULTIPLIER = 1;
 
-/** The most a bet can pay, as a multiple of the stake (a colour that wins alone). */
-export const MAX_WIN_MULTIPLIER = 3.8;
+/** The most a bet can pay, as a multiple of the stake: a 20 inside the bullseye. */
+export const MAX_WIN_MULTIPLIER = WIN_PAYOUTS.max;
 
 /** Every colour is its own bet mode, and a bet costs the stake times this, whichever colour is picked. */
 export const COST_MULTIPLIER = 1;

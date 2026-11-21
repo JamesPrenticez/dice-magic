@@ -145,3 +145,56 @@ export function TieIcon({ winners, refund = false }: { winners: number; refund?:
 		</svg>
 	);
 }
+
+/** A die on a 20, a die inside the bullseye, or both: lit to show which of the two a payout row needs. */
+export function TierIcon({ twenty, bullseye }: { twenty: boolean; bullseye: boolean }) {
+	return (
+		<svg viewBox="0 0 76 32" width="76" height="32" aria-hidden="true" focusable="false">
+			<DieShape colour="red" face={twenty ? 20 : 12} x={2} y={2} size={28} />
+			<g opacity={bullseye ? 1 : 0.28} fill="none" stroke="var(--color-primary)" strokeWidth="2.5">
+				<circle cx="56" cy="16" r="13" />
+				<circle cx="56" cy="16" r="6" />
+				<circle cx="56" cy="16" r="1.8" fill="var(--color-primary)" />
+			</g>
+		</svg>
+	);
+}
+
+/** The bullseye, magnified: a die on a 20 resting within 2 cm of the centre earns the max win. */
+export function BullseyeDiagram({ className }: { className?: string }) {
+	return (
+		<svg
+			viewBox="0 0 360 200"
+			className={className}
+			role="img"
+			aria-label="A die showing 20, resting within 2 cm of the centre of the arena, is in the bullseye and earns the max win"
+		>
+			<circle cx="110" cy="100" r="82" fill="color-mix(in srgb, var(--color-primary) 12%, transparent)" />
+			<circle cx="110" cy="100" r="82" fill="none" stroke="var(--color-primary)" strokeWidth="3" />
+			<circle cx="110" cy="100" r="4" fill="var(--color-primary)" />
+			<line x1="110" y1="100" x2="110" y2="18" stroke="var(--color-white)" strokeWidth="2" strokeDasharray="5 5" />
+			<text x="118" y="46" fontSize="14" fontWeight="700" fill="var(--color-white)">
+				2 cm
+			</text>
+			<DieShape colour="red" face={20} x={100} y={78} size={44} />
+			<g fill="var(--color-white)" fontSize="15">
+				<text x="215" y="86">
+					face
+				</text>
+				<text x="285" y="86" fontWeight="700">
+					20
+				</text>
+				<text x="215" y="112">
+					distance
+				</text>
+				<text x="285" y="112" fontWeight="700">
+					≤ 2 cm
+				</text>
+				<line x1="215" y1="124" x2="335" y2="124" stroke="var(--color-white)" strokeOpacity="0.6" />
+				<text x="215" y="146" fill="var(--color-primary)" fontWeight="700">
+					max win
+				</text>
+			</g>
+		</svg>
+	);
+}

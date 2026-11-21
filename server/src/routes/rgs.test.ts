@@ -116,13 +116,73 @@ describe("wallet endpoints", () => {
 		}
 	});
 
+	describe("a forced bonus", () => {
+		/** 0 red plain, 1 red wins a 20, 2 green wins the bullseye, 3 red wins the max win, 4 green plain. */
+		beforeEach(() => {
+			const dir = mkdtempSync(join(tmpdir(), "rgs-"));
+			writeBooks(dir, [
+				{ winners: ["red"] },
+				{ winners: ["red"], bonus: "twenty" },
+				{ winners: ["green"], bonus: "bullseye" },
+				{ winners: ["red"], bonus: "max" },
+				{ winners: ["green"] }
+			]);
+			config.dataDir = dir;
+			clearBooks();
+		});
+
+		/** Plays `colour` `times` times under `forced` and returns the `diceRound` of each dealt round. */
+		const dealt = async (forced: { winner?: string; bonus?: string }, colour: string, times = 6) => {
+			const { sessionToken: id } = await newSession();
+			setForcedOutcome(forced);
+			const rounds = [];
+			for (let i = 0; i < times; i++) {
+				const { json } = await play(id, colour);
+				rounds.push(json.round.state[0]);
+				await rgs("/wallet/end-round", { sessionID: id });
+			}
+			return rounds;
+		};
+
+		test("on its own it is the bettor's: their colour wins it, however rare the book", async () => {
+			for (const round of await dealt({ bonus: "twenty" }, "red")) {
+				assert.deepEqual([round.bonus, round.winners], ["twenty", ["red"]]);
+			}
+			for (const round of await dealt({ bonus: "max" }, "red")) assert.equal(round.bonus, "max");
+		});
+
+		test("with a winner it is that colour's, even when the bettor backed another", async () => {
+			for (const round of await dealt({ winner: "green", bonus: "bullseye" }, "red")) {
+				assert.deepEqual([round.bonus, round.winners], ["bullseye", ["green"]]);
+			}
+		});
+
+		test("a winner alone still means a lone win for that colour, plain or not", async () => {
+			const seen = new Set((await dealt({ winner: "red" }, "red", 40)).map(r => r.bonus));
+			assert.deepEqual([...seen].sort(), ["max", "twenty", null].sort());
+		});
+
+		test("a bonus nothing fits is refused without taking the stake", async () => {
+			const { sessionToken: id } = await newSession();
+			setForcedOutcome({ bonus: "bullseye" }); // only green ever wins it, so a red bettor cannot
+			const before = (await rgs("/wallet/balance", { sessionID: id })).json.balance.amount;
+
+			const { status, json } = await play(id, "red");
+
+			assert.equal(status, 500);
+			assert.equal(json.error, "ERR_GEN");
+			assert.match(json.message, /No red book fits the forced outcome/);
+			assert.equal((await rgs("/wallet/balance", { sessionID: id })).json.balance.amount, before);
+		});
+	});
+
 	test("bet replay returns a book by its simulation id, with no session", async () => {
 		useBooks([1, 1, 1]);
 		const win = await call("GET", "/bet/replay/any-game/1/red/0");
 		assert.equal(win.status, 200);
 		assert.equal(win.json.payoutMultiplier, 3.8);
 		assert.equal(win.json.costMultiplier, 1);
-		assert.deepEqual(win.json.state, [{ index: 0, type: "diceRound", winners: ["red"] }]);
+		assert.deepEqual(win.json.state, [{ index: 0, type: "diceRound", winners: ["red"], bonus: null }]);
 		assert.equal((await call("GET", "/bet/replay/any-game/1/green/0")).json.payoutMultiplier, 0);
 		assert.equal((await call("GET", "/bet/replay/any-game/1/blue/1")).json.payoutMultiplier, 1);
 	});
@@ -139,8 +199,10 @@ describe("wallet endpoints", () => {
 		const { sessionToken: id } = await newSession();
 		config.dataDir = join(tmpdir(), "no-such-math-dir");
 		clearBooks();
+		const before = (await rgs("/wallet/balance", { sessionID: id })).json.balance.amount;
 		const { status, json } = await play(id, "red");
 		assert.equal(status, 500);
 		assert.equal(json.error, "ERR_GEN");
+		assert.equal((await rgs("/wallet/balance", { sessionID: id })).json.balance.amount, before); // no stake lost
 	});
 });
