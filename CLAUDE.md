@@ -11,7 +11,7 @@ design is [docs/DICE-MAGIC-SPEC.md](docs/DICE-MAGIC-SPEC.md).
 
 - Architecture and the rules for working in it: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (§40 is the short
   list — the client presents, the server decides).
-- The physics is `server/src/sim/` (versioned `PHYSICS_V1`; never edit a published version, add a new one). Outcomes
+- The physics is `server/src/sim/` (versioned `PHYSICS_V1`, `PHYSICS_V2`; never edit a published version, add a new one). Outcomes
   come from the Stake Math SDK (vendored in `math/`, pinned in `math/SDK_VERSION`): `pnpm math:rounds` runs the physics
   into `math/games/dice_magic/rounds/`, then `pnpm math:books` (run `pnpm math:setup` once first: it makes the Python
   venv `math/env` and needs Python 3.12+ on PATH) turns them into books, tunes the lookup-table

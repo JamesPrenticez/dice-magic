@@ -2,10 +2,10 @@
 // vertex-vs-floor contacts, SAT convex-hull dice-dice contacts, sequential impulses with Coulomb friction. Everything
 // iterates in fixed index order; no Math.random, no trig, no unordered collections — same input, same bits out.
 
-import { COLOURS, PHYSICS_V1, type PhysicsConfig } from "./config.ts";
+import { type Colour, COLOURS, PHYSICS_V1, type PhysicsConfig } from "./config.ts";
 import { buildD20, type D20, topFace } from "./d20.ts";
 import { add, cross, dot, len, mul, norm, qIntegrate, qrot, type Quat, sub, type Vec3 } from "./math.ts";
-import type { Throw } from "./throws.ts";
+import { aimedVelocity, type Throw, type ThrowInfo } from "./throws.ts";
 
 interface Body {
 	pos: Vec3;
@@ -56,6 +56,19 @@ export interface FinalDie {
 	eliminated: boolean;
 }
 
+/** A die sent off the edge by another: `by` hit `victim` hard, and `victim` was out within KNOCKOUT_SECONDS. */
+export interface Knockout {
+	by: Colour;
+	victim: Colour;
+	/** Seconds into the round the victim went out, to 0.01. */
+	at: number;
+}
+
+/** A die-die contact at least this hard (summed impulse, mass 1) counts as a hit. */
+const HIT_IMPULSE = 2;
+/** A victim out within this long of the last hit was knocked out by it. */
+const KNOCKOUT_SECONDS = 0.25;
+
 export interface WorldResult {
 	/** keyframes[frame][colourIndex] = [x, y, z, qw, qx, qy, qz], quantised to 1e-4. */
 	keyframes: number[][][];
@@ -65,6 +78,10 @@ export interface WorldResult {
 	/** Sim seconds elapsed. */
 	duration: number;
 	timedOut: boolean;
+	/** How each die was thrown, in throwing order. Empty for a version that throws at random. */
+	thrown: ThrowInfo[];
+	/** Dice knocked out of the arena by another die, in the order it happened. */
+	knockouts: Knockout[];
 }
 
 const d20Cache = new Map<number, D20>();
@@ -213,6 +230,10 @@ export function runWorld(throws: Throw[], cfg: PhysicsConfig = PHYSICS_V1): Worl
 		};
 	});
 
+	const thrown: ThrowInfo[] = [];
+	const knockouts: Knockout[] = [];
+	/** The last hard die-die contact on each die (by COLOURS index): who hit it, and when. */
+	const lastHit: ({ by: number; step: number } | null)[] = COLOURS.map(() => null);
 	const keyframes: number[][][] = [];
 	const record = () =>
 		keyframes.push(bodies.map(b => [b.pos[0], b.pos[1], b.pos[2], b.q[0], b.q[1], b.q[2], b.q[3]].map(q4)));
@@ -256,6 +277,24 @@ export function runWorld(throws: Throw[], cfg: PhysicsConfig = PHYSICS_V1): Worl
 				if (!body.thrown && step >= at) {
 					body.thrown = true;
 					body.vel = [...t.velocity];
+					if (t.kind) {
+						// A strike goes for a die already resting in the arena, picked by the seed; with none yet it is a roll to the middle.
+						const resting =
+							t.kind === "strike" ? bodies.filter(o => o !== body && o.thrown && o.landed && !o.eliminated) : [];
+						const target = resting.length ? resting[Math.floor((t.pick as number) * resting.length)] : null;
+						if (target) {
+							body.vel = aimedVelocity(
+								body.pos,
+								target.pos,
+								t.lift as number,
+								t.spread as number,
+								cfg.throwStyle!.error.strike,
+								cfg.gravity
+							);
+						}
+						const kind = t.kind === "strike" && !target ? "drive" : t.kind;
+						thrown.push({ colour: t.colour, kind, ...(target ? { target: COLOURS[bodies.indexOf(target)] } : {}) });
+					}
 					body.w = [...t.angularVelocity];
 					launched++;
 				}
@@ -342,6 +381,13 @@ export function runWorld(throws: Throw[], cfg: PhysicsConfig = PHYSICS_V1): Worl
 			}
 		}
 
+		for (const c of contacts) {
+			if (!c.a || c.accN <= HIT_IMPULSE) continue;
+			const [ia, ib] = [bodies.indexOf(c.a), bodies.indexOf(c.b)];
+			lastHit[ia] = { by: ib, step };
+			lastHit[ib] = { by: ia, step };
+		}
+
 		// Push out residual penetration.
 		for (const c of contacts) {
 			const push = Math.min(Math.max(c.depth - cfg.slop, 0) * cfg.correction, cfg.diceRadius * 0.2);
@@ -370,6 +416,11 @@ export function runWorld(throws: Throw[], cfg: PhysicsConfig = PHYSICS_V1): Worl
 			const outside = b.pos[0] * b.pos[0] + b.pos[1] * b.pos[1] > arenaSq;
 			if ((b.landed && outside) || b.pos[2] < -2 * cfg.diceRadius) {
 				b.eliminated = true;
+				const victim = bodies.indexOf(b);
+				const hit = lastHit[victim];
+				if (hit && (step - hit.step) * dt < KNOCKOUT_SECONDS) {
+					knockouts.push({ by: COLOURS[hit.by], victim: COLOURS[victim], at: Math.round(step * dt * 100) / 100 });
+				}
 				continue;
 			}
 			const turned = 1 - Math.abs(b.q[0] * b.refQ[0] + b.q[1] * b.refQ[1] + b.q[2] * b.refQ[2] + b.q[3] * b.refQ[3]);
@@ -397,6 +448,8 @@ export function runWorld(throws: Throw[], cfg: PhysicsConfig = PHYSICS_V1): Worl
 		})),
 		thrownAt: COLOURS.map((c, ci) => throwOf[ci] * stepsPerThrow * dt),
 		duration: step * dt,
-		timedOut: !bodies.every(b => (b.eliminated ? b.frozen : finished(b)))
+		timedOut: !bodies.every(b => (b.eliminated ? b.frozen : finished(b))),
+		thrown,
+		knockouts
 	};
 }

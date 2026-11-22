@@ -4,13 +4,14 @@
 // elimination. Whole-round stability over thousands of rounds is the gate script, not this file.
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 
-import { COLOURS, PHYSICS_V1 } from "./config.ts";
+import { COLOURS, PHYSICS_V1, PHYSICS_V2 } from "./config.ts";
 import { buildD20, topFace } from "./d20.ts";
 import { cross, dot, qrot, type Quat, type Vec3 } from "./math.ts";
 import { simulate } from "./simulate.ts";
-import type { Throw } from "./throws.ts";
+import { aimedVelocity, type Throw } from "./throws.ts";
 import { runWorld } from "./world.ts";
 
 const geo = buildD20(PHYSICS_V1.diceRadius);
@@ -170,4 +171,99 @@ test("rounds terminate, stay finite and keep survivors on the floor across many 
 			}
 		}
 	}
+});
+
+// --- PHYSICS_V1 is published: every round ever dealt replays with it, so it must never change. ---
+
+test("PHYSICS_V1 still produces exactly the rounds it always has (pinned hash)", () => {
+	const h = createHash("sha256");
+	for (let n = 0; n < 40; n++) {
+		const r = simulate("v1-pin", "client", n);
+		h.update(JSON.stringify([r.order, r.final, r.keyframes, r.thrownAt, r.duration, r.throws]));
+	}
+	assert.equal(h.digest("hex"), "38430b318e41afe170b8028cd49e529c4738b2874b4662e93ec32fcc345021b0");
+});
+
+// --- PHYSICS_V2: aimed throws, knock-outs. ---
+
+const V2_ROUNDS = 80;
+let v2Cache: ReturnType<typeof simulate>[] | undefined;
+const v2 = () => (v2Cache ??= Array.from({ length: V2_ROUNDS }, (_, n) => simulate("v2", "client", n, PHYSICS_V2)));
+
+test("aimedVelocity lands a thrown die on its target", () => {
+	const from: Vec3 = [22, 0, 5];
+	const lift = 60;
+	const v = aimedVelocity(from, [0, 0], lift, 0, 0.08, PHYSICS_V2.gravity);
+	const flight = (lift + Math.sqrt(lift * lift + 2 * PHYSICS_V2.gravity * from[2])) / PHYSICS_V2.gravity;
+	assert.ok(Math.abs(from[0] + v[0] * flight) < 1e-9, "arrives over the target");
+	assert.ok(Math.abs(from[2] + lift * flight - (PHYSICS_V2.gravity * flight ** 2) / 2) < 1e-9, "arrives at the floor");
+	assert.equal(v[1], 0);
+	// A positive spread overshoots by up to the error, a negative one falls short.
+	assert.ok(aimedVelocity(from, [0, 0], lift, 1, 0.08, PHYSICS_V2.gravity)[0] < v[0]);
+	assert.ok(aimedVelocity(from, [0, 0], lift, -1, 0.08, PHYSICS_V2.gravity)[0] > v[0]);
+});
+
+test("PHYSICS_V2 is deterministic, versioned, and throws every die with a kind", () => {
+	const a = v2()[0];
+	assert.deepEqual(simulate("v2", "client", 0, PHYSICS_V2), a);
+	assert.equal(a.version, "physics-v2");
+	assert.deepEqual(a.throws.map(t => t.colour).sort(), [...COLOURS].sort());
+	assert.ok(a.throws.every(t => t.kind && t.aim && t.lift && t.pick !== undefined));
+	assert.equal(a.thrown.length, 4);
+	assert.deepEqual(
+		a.thrown.map(t => t.colour),
+		a.order
+	);
+});
+
+test("the seed mixes the throw types about a quarter lobs, a quarter rolls to the middle, the rest strikes", () => {
+	const drawn = v2().flatMap(r => r.throws.map(t => t.kind));
+	const share = (kind: string) => drawn.filter(k => k === kind).length / drawn.length;
+	assert.ok(Math.abs(share("lob") - 0.25) < 0.1, `lobs ${share("lob")}`);
+	assert.ok(Math.abs(share("drive") - 0.25) < 0.1, `rolls ${share("drive")}`);
+	assert.ok(Math.abs(share("strike") - 0.5) < 0.1, `strikes ${share("strike")}`);
+});
+
+test("a strike aims at another die on the board; the first die thrown has nothing to hit and rolls to the middle", () => {
+	for (const r of v2()) {
+		assert.notEqual(r.thrown[0].kind, "strike");
+		assert.equal(r.thrown[0].target, undefined);
+		r.thrown.forEach((t, i) => {
+			if (t.kind !== "strike") return assert.equal(t.target, undefined);
+			assert.ok(t.target && t.target !== t.colour);
+			assert.ok(
+				r.thrown.slice(0, i).some(earlier => earlier.colour === t.target),
+				"the target was already thrown"
+			);
+		});
+	}
+});
+
+test("a knock-out is a real contact: another die hit the victim, who is out and was thrown before the end", () => {
+	const all = v2().flatMap(r => r.knockouts.map(k => ({ r, k })));
+	assert.ok(all.length >= 3, `only ${all.length} knock-outs in ${V2_ROUNDS} rounds`);
+	for (const { r, k } of all) {
+		assert.notEqual(k.by, k.victim);
+		assert.equal(r.final[COLOURS.indexOf(k.victim)].eliminated, true);
+		assert.ok(k.at > 0 && k.at <= r.duration);
+	}
+	const withOne = v2().filter(r => r.knockouts.length).length;
+	assert.ok(withOne / V2_ROUNDS < 0.5, "knock-outs stay an event, not every round");
+	for (const r of v2()) {
+		const victims = r.knockouts.map(k => k.victim);
+		assert.equal(new Set(victims).size, victims.length, "a die is knocked out once");
+	}
+});
+
+test("PHYSICS_V2 rounds terminate with finite keyframes and survivors inside the arena", () => {
+	for (const r of v2()) {
+		assert.equal(r.timedOut, false);
+		for (const frame of r.keyframes) for (const d of frame) assert.ok(d.every(Number.isFinite));
+		for (const f of r.final) if (!f.eliminated) assert.ok(f.distance <= PHYSICS_V2.arenaRadius);
+	}
+});
+
+test("PHYSICS_V1 rounds record no throw kinds", () => {
+	const r = simulate("seed", "client", 3);
+	assert.deepEqual(r.thrown, []);
 });

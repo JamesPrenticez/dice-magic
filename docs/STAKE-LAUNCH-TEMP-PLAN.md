@@ -19,7 +19,7 @@ Legend: `[ ]` to do · `[x]` done · **BLOCKER** = a reviewer will fail the game
 - [ ] **Distribution: "Only on Stake"** (docs recommend it: 10% GGR, full promotion). Fixed at submit; cannot move to the
       network later. Multiplayer stays out either way.
 - [ ] **Freeze the math before submitting.** Once live, math is locked ("retuning is not allowed, even with the same
-      RTP"; only confirmed-bug fixes). The bonus payouts we just added (3.22x / 5x / 7x / 50x) are the final numbers.
+      RTP"; only confirmed-bug fixes). The current payouts (3.22x / 5x / 7x / 50x) are up for revision first: see 5.0.
 - [ ] **Autoplay / turbo: build or delete?** Today they are placeholder buttons (see 3.2). Recommendation: delete them;
       the docs don't require either, and autoplay brings a confirm-dialog requirement.
 - [ ] **Languages:** English only is allowed. Must fall back to English for any other `lang` (see 2.3).
@@ -159,7 +159,7 @@ disclaimer verbatim in meaning** (already pinned by a test: re-check it matches 
 - [ ] Detect with `social=true` (not the jurisdiction flag). English only in social mode.
 - [ ] No restricted words anywhere player-facing in social mode: UI labels ("Bet" button/label), menu, tutorial, game
       info, errors, loading, tooltips, replay window. Replacement table in the docs (`bet` → `play`, `stake` → `play
-    amount`, `pay`/`pays`/`payout` → `win`/`wins`, `cash`/`money` → `coins`, `balance` is allowed, `wager` → `play`,
+  amount`, `pay`/`pays`/`payout` → `win`/`wins`, `cash`/`money` → `coins`, `balance` is allowed, `wager` → `play`,
       `buy` → `play`, `currency` → `token`, `paid` → `won`). The game info screen uses "stake", "payout" and "pays" a lot.
 - [ ] **Mode names** must not contain buy/bet/pay and must match across game, replay and math files (ours are the colour
       names: fine).
@@ -173,9 +173,9 @@ disclaimer verbatim in meaning** (already pinned by a test: re-check it matches 
 We have `?replay=true` and `GET /bet/replay/...`. Check it against the docs:
 
 - [ ] Params: `replay, game (UUID), version, mode, event, rgs_url` required; `currency, amount, lang, device, social,
-    demo` optional and must still work when missing or invalid.
+  demo` optional and must still work when missing or invalid.
 - [ ] Fetch `GET https://{rgs_url}/bet/replay/{game}/{version}/{mode}/{event}`; response `{payoutMultiplier,
-    costMultiplier, state?}`; unknown → plain **404** (show an error message).
+  costMultiplier, state?}`; unknown → plain **404** (show an error message).
 - [ ] **No session calls at all**: no authenticate, balance, play or end-round.
 - [ ] Loads automatically, shows a **Play** button, then plays the full animation with sound; **Play Again** afterwards;
       results stay visible.
@@ -188,6 +188,102 @@ We have `?replay=true` and `GET /bet/replay/...`. Check it against the docs:
 ---
 
 ## 5. Math package (approval: Math verification + math file format)
+
+### 5.0 Revise RTP and payout multipliers (do this early, once: see "Suggested order")
+
+Why early: math is locked once the game is live, regenerating the books rewrites four ~19.6 MB files in `server/data`
+(about 78 MB added to git history each time), and these numbers are pinned in many places, so every later change
+costs more.
+
+- [ ] **Redesign for excitement (2026-11-22 direction; experiments done, nothing built yet).** Two game modes at
+      load-in, each with the four colours (8 math modes): **Winner Takes All** and **Podium Finish**. The mode
+      explanation replaces the tutorial screen. Parlay was dropped. Extra payout channels: **face tiers**, **distance
+      tiers**, **knock-outs**, **golden die**. Aim: a slots-like hit rate (WTA ~25%, Podium higher and steadier), 2nd
+      place returns about the stake, sub-stake returns shown plainly (no win fanfare).
+  - [x] Measured on the 5,000 existing rounds: 46% of rounds lose a die, all self-inflicted over-throws (0 of 2,292
+        followed a die-die contact). With real contact logging (not 30 Hz keyframes, which miss impacts) knock-outs
+        happen in about 1.5% of rounds today: too rare to notice.
+  - [x] **Knock-out physics (PHYSICS_V2 candidate, revised 2026-11-22):** the arena **stays 20 cm radius** and scoring
+        stays `face - distance` (easy mental maths). Instead the **dice get bigger** (circumradius 1.2 -> 2.0 cm; a real
+        D20 is about 2 cm, so V1's die was undersized) and throws are **targeted lobs**: the target point is still drawn
+        from the seed, but the throw speed is computed so the die lands on it (about +-20% jitter) instead of a random
+        power. Settings: `diceRadius 2.0`, `startRadius 24` (was 26), `aimRadius 6` (unchanged), `liftSpeed [170,290]`
+        (80-220), `restitution 0.15` (0.3), horizontal speed = distance / flight time x (0.8..1.2). On 12,000
+        same-seed rounds: knock-out in **9.3%** of rounds (baseline 1.5%), 0.56 dice eliminated per round (baseline
+        0.45), dice meet in ~63% of rounds (baseline 24%). Within 2 cm of the centre = 4.9% of surviving dice (V1: 2.7%).
+        Rejected: arena 10-14 cm (more knock-outs but 0.5-1.0 self-eliminations per round, and it breaks the 20 cm
+        maths); tuning speed or friction alone (caps near 2.5% knock-outs).
+  - [x] **Throw style revised after seeing the lob preview (2026-11-22): the lob looked like an underarm toss.** The V2
+        candidate is now a **low, fast, flat throw aimed at a die already on the board** (the seed picks which; the first
+        thrower aims at the centre). Settings on top of the above: `liftSpeed [40,100]` (80-220), `startHeight 5`,
+        `startRadius 22`, `friction 0.8`, throw speed = distance / flight time x (0.92..1.08). On 800 same-seed rounds:
+        knock-out in **24%** of rounds, 0.45 self-eliminations per round, all four dice out in under 1%, dice meet in
+        ~98% of rounds. Tuning: a lower or faster throw (lift 20-60) makes 2 dice per round fall off on their own;
+        a higher lift (60-140) lowers knock-outs to ~21%; extra damping to 17%. Needs a launch-time target in the sim
+        (V1 draws throws before the world runs), so the throw record carries a `pick` and the world resolves the target
+        at launch. Knock-outs at ~1 in 4 rounds are frequent for a "bonus": the payout, not the physics, should keep
+        them special. Payout tiers must be re-tuned on these rounds (dice now cluster near the centre).
+  - [x] **Mixed throw types (2026-11-22, after asking for more variety):** the seed picks a type per throw: **lob**
+        (high soft arc to the centre, 25%), **roll to the middle** (medium arc, gentle, lands and settles, 25%) and
+        **strike** (low fast flat throw at a die already on the board, 50%). Lift: lob [170,290], middle [100,160],
+        strike [40,100]; throw speed = distance / flight time with +-15% (lob) or +-8% error. On 800 same-seed rounds:
+        knock-out in **15%** of rounds, 0.35 self-eliminations per round, 40% of rounds lose a die, all four out 0.1%.
+        Strikes cause most knock-outs (93 of 134), lobs and middle rolls cause some by landing on a resting die. A flat
+        fast throw to the centre (no target) is bad: 0.85 self-eliminations per round, so the "middle" throw is gentler.
+        Other mixes tried: 20/20/60 -> 17% knock-outs, 40/30/30 -> 12%, 30/40/30 -> 11%.
+  - [x] **Commentary on the throw types (client, done 2026-11-22):** a line under the heading while the dice roll:
+        "Green fires straight at Red!", "Purple lobs it high towards the middle", "Blue knocks Green out of the arena!",
+        "Red overshoots and falls off the edge". Pure function [commentary.ts](../src/utils/commentary.ts) (tested) read by
+        [RoundHud.tsx](../src/components/round-hud/RoundHud.tsx). **Data contract for the real pipeline:** the `diceRound`
+        event gains optional `throws: [{colour, kind: lob|drive|strike, target?}]` (in throwing order) and
+        `knockouts: [{by, victim, at}]` (seconds into playback), typed in `src/types/api.ts`. Old books without them just
+        show no commentary. The preview books carry both; the real generator (`generate-rounds.ts`, the SDK game code that
+        builds the event, `server/src/books.ts`) does not emit them yet. Display-only, so no e2e spec.
+  - [x] **PHYSICS_V2, throw types, knock-outs and commentary are now in the game (2026-11-22).** `server/src/sim/`
+        (`PHYSICS_V2`, aimed throws, strike retargeting at launch, a contact log for knock-outs), `rounds.ts`,
+        `generate-rounds.ts` (V2; re-rolls the ~1 in 500 rounds that never settle or run over 8 s), the commentary, and
+        the client die size by physics version. V1 is unchanged (pinned by a hash test). The real implementation matches
+        the experiment: 14.7% of 5,000 rounds have a knock-out, 0.39 dice a round fall off alone. Books regenerated:
+        RTP 96.30% per colour, each colour wins 25%. **Not done yet:** the payout redesign (modes, face/distance tiers,
+        knock-out bonus, golden die) still uses the old 3.22x / 5x / 7x / 50x payouts. e2e replay ids updated for the
+        new books (red: 3 plain, 50 twenty, 20 bullseye, 247 max; green 1 loss).
+  - [x] **Payout prototype** over 12,000 V2-candidate rounds (base prize solved for RTP 96.3%):
+    - **Winner Takes All:** pays only the winner (ties split) a base about 2.05x plus face tiers (20 +2.0x, 15-19
+      +0.3x), distance tiers (within 2 cm +5x, 5 cm +0.6x, 8 cm +0.2x) and the golden-die multiplier (70% x1.5, 25% x2,
+      5% x5 on the golden die's payout; a random colour each round). Hit rate 25%, std dev 2.1, 1 in 24 pays 5x or
+      more, 1 in 112 pays 10x or more, 1 in 2,000 pays 20x, max seen 45x. Without the golden die the max seen is only
+      10x: the golden die is what makes the big wins reachable.
+    - **Podium Finish (a completely separate mode from Winner Takes All; pays the top 3):** 1st about 1.8x, 2nd 0.8x,
+      3rd 0.2x, plus 0.2 of the side bonuses and the golden die. Hit rate 77%, but 43% of bets return less than the
+      stake; std dev 1.15; 1 in 8 pays 2x or more; max seen 16x. A steady low-volatility mode.
+    - Knock-out bonus 0.6x per knock-out your die causes (cap 2) is in both. Numbers are a first pass, not final.
+  - [ ] Caveats to resolve before building: (1) PHYSICS_V2 needs bigger dice in the client scene (`dieGeometry.ts` must stay
+        in step with the server's face table and radius), new start positions and a camera check; the arena itself does
+        not change. (2) Replace the keyframe-based knock-out detector with a real contact log in the V2 sim
+        output (the scratchpad experiment instruments a copy of `world.ts`; V1 is untouched). (3) 8 modes means 8 books
+        files (~20 MB each now): check Render's memory, consider smaller keyframes or fewer rounds per mode. (4) WTA's
+        top end is thin: tune tiers so the 50x-class win lands about 1 in 5,000-10,000.
+  - [ ] Throwaway scripts are in the session scratchpad (`scratchpad/exp/` instrumented sim copy, `ko2.ts`, `gen.ts`,
+        `proto.py`, rounds in `rounds_p.jsonl`); promote the V2 config and payout code into the repo once approved.
+- [ ] **Decide what to change and why** (needs your input): the current numbers are plain 3.22x, 5x on a 20, 7x in the
+      bullseye (within 2 cm of centre), 50x for a 20 in the bullseye, RTP 96.3% per colour, each colour wins 25%.
+      Open questions: is 50x max win enough excitement for a 3-star rating (the docs say bonus features and depth
+      matter); should any payout change; should RTP sit nearer the middle of 96.0%-96.7% for safety margin.
+- [ ] Edit `WIN_MULTIPLIER` (the only place the odds live) in `math/games/dice_magic/game_config.py`, then tune weights in
+      `math/games/dice_magic/run.py` to the new RTP.
+- [ ] Hit-rate and variety: more rounds so the max win does not repeat (23 of 5,000 today), inside the size/memory
+      limit (books ~20 MB each; Render free tier memory is tight).
+- [ ] Decimals: payouts in the lookup table have at most 2 decimals; payouts stay whole hundredths.
+- [ ] Re-run the section 5 critical tests on the new numbers (RTP band, std dev, max win, tail classes).
+- [ ] `pnpm math:rounds` then `pnpm math:books` (run `pnpm math:setup` once first); commit the regenerated
+      `server/data` once, not per experiment: experiment with the output in a scratch folder first.
+- [ ] Update everything that pins the numbers, and re-run it all:
+  - [ ] `src/constants/rules.ts` and `server/src/rules.test.ts` (WIN_PAYOUTS, RTP_PERCENT, MAX_WIN_MULTIPLIER)
+  - [ ] game info text and diagrams ([GameInfoModal.tsx](../src/components/game-info/GameInfoModal.tsx)) and the tutorial
+  - [ ] e2e specs that assert amounts (`e2e/replay.spec.ts`: 5.00x, 7.00x, 50.00x; `e2e/force-bonus.spec.ts`)
+  - [ ] `docs/DICE-MAGIC-SPEC.md`, `docs/ARCHITECTURE.md`, `docs/BUILD-PLAN.md` where they quote the odds
+  - [ ] multiplayer: `server/data/odds.json` is written by the same run and the multiplayer server reads it
+- [ ] Record the final numbers here and mark them **frozen**.
 
 Publish files are in `math/games/dice_magic/library/publish_files/` (four modes, 76 MB).
 
@@ -248,9 +344,12 @@ Publish files are in `math/games/dice_magic/library/publish_files/` (four modes,
 
 ## Suggested order of work
 
-1. Section 1 mock/code fixes (`ERR_VAL`, full authenticate config) so everything after is tested against the real shape.
+1. Section 1 mock/code fixes (`ERR_VAL`, full authenticate config) so everything after is tested against the real shape. **Done.**
 2. 2.1 + 2.2 + 2.3 (rgs_url, bet levels, currency): the biggest rewrites; touch money handling everywhere.
-3. 2.5 fonts and bundle, 3.1 viewport/zoom, 3.2 spacebar and autoplay/turbo decision.
-4. 3.4 social mode text, then 3.3 game info re-check.
-5. 4 replay audit, 5 math audit.
-6. 7 self-check prompt, e2e, then Studio upload.
+3. **5.0 Revise RTP and payout multipliers.** Independent of the client work above, so it can run beside step 2 or
+   straight after it. It must come before autoplay, game info, social wording, replay audit and e2e, which all quote or
+   assert the numbers.
+4. 2.5 fonts and bundle, 3.1 viewport/zoom, 3.2 spacebar, then autoplay/turbo.
+5. 3.4 social mode text, then 3.3 game info re-check.
+6. 4 replay audit, rest of 5 math audit (on the frozen numbers).
+7. 7 self-check prompt, e2e, then Studio upload.

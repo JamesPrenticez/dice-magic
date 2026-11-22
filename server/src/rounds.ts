@@ -1,10 +1,11 @@
 // The Dice Magic round outcome: scoring a finished simulation and the pure, deterministic roll that
 // server/scripts/generate-rounds.ts turns into the Math SDK's books. Bets and payouts live in routes/rgs.ts.
 
-import { type Colour, COLOURS } from "./sim/config.ts";
+import { type Colour, COLOURS, PHYSICS_V1, type PhysicsConfig } from "./sim/config.ts";
 import type { Quat, Vec3 } from "./sim/math.ts";
 import { type SimResult, simulate } from "./sim/simulate.ts";
-import type { Throw } from "./sim/throws.ts";
+import type { Throw, ThrowInfo } from "./sim/throws.ts";
+import type { Knockout } from "./sim/world.ts";
 
 export interface DiceResult {
 	colour: Colour;
@@ -39,6 +40,10 @@ export interface DicePlayback {
 	/** Seconds into the round each colour is thrown, by COLOURS index. */
 	thrownAt: number[];
 	duration: number;
+	/** How each die was thrown, in throwing order, and which dice another die knocked out. Aimed-throw versions only,
+	 *  so the commentary has something to say; a version that throws at random leaves them out. */
+	throws?: ThrowInfo[];
+	knockouts?: Knockout[];
 }
 
 const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
@@ -68,12 +73,19 @@ export function scoreDice(
 export function rollDiceRound(
 	serverSeed: string,
 	clientSeed: string,
-	nonce: number
+	nonce: number,
+	cfg: PhysicsConfig = PHYSICS_V1
 ): { outcome: DiceOutcome; playback: DicePlayback } {
-	const sim = simulate(serverSeed, clientSeed, nonce);
+	const sim = simulate(serverSeed, clientSeed, nonce, cfg);
 	const { dice, winners } = scoreDice(sim.final);
 	return {
 		outcome: { version: sim.version, order: sim.order, throws: sim.throws, dice, winners },
-		playback: { keyframeHz: sim.keyframeHz, keyframes: sim.keyframes, thrownAt: sim.thrownAt, duration: sim.duration }
+		playback: {
+			keyframeHz: sim.keyframeHz,
+			keyframes: sim.keyframes,
+			thrownAt: sim.thrownAt,
+			duration: sim.duration,
+			...(sim.thrown.length ? { throws: sim.thrown, knockouts: sim.knockouts } : {})
+		}
 	};
 }

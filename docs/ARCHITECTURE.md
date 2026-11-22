@@ -139,8 +139,8 @@ animation) — presentation concerns only.
 ## 11. Outcome generation
 
 Outcomes are generated **offline**. A deterministic fixed-step physics simulation (`server/src/sim/`, versioned
-`PHYSICS_V1`, no `Math.random`, no trig - bit-identical anywhere) throws four dice with collisions and records where
-every die lands and which face is up. Those rounds become the SDK's books (§42). At bet time the server only
+`PHYSICS_V1` and `PHYSICS_V2`, no `Math.random`, no trig - bit-identical anywhere) throws four dice with collisions and
+records where every die lands and which face is up. Those rounds become the SDK's books (§42). At bet time the server only
 **selects** a book by weight; the client never calls its own RNG and never re-simulates: it replays the book's
 keyframes.
 
@@ -318,7 +318,7 @@ new game by replacing the round and scenes, not the plumbing.
 The Stake Math SDK (Python >= 3.12; Rust only for its optimiser) is **build-time tooling**. Pipeline:
 
 ```text
-generate-rounds.ts (PHYSICS_V1, fixed master seed) → rounds.jsonl → math/games/dice_magic (run_spin() reads round i)
+generate-rounds.ts (PHYSICS_V2, fixed master seed) → rounds.jsonl → math/games/dice_magic (run_spin() reads round i)
    → books_<colour>.jsonl.zst + lookUpTable_<colour>.csv + index.json → server/data/ → loaded by the mock RGS at boot
 ```
 
@@ -338,6 +338,21 @@ any multiplier, regenerate, and `server/src/rules.test.ts` fails until `src/cons
 Run `pnpm math:setup` once (Python venv in `math/env`), then `pnpm math:rounds` and `pnpm math:books` to regenerate `server/data/`. The server never edits a published book or table; a physics
 change is a new `PHYSICS_Vn` and a regenerated set. Dice collisions are part of the simulation that makes the books,
 so every replayed round shows real collisions.
+
+### Physics versions and throw types
+
+- **V1** (published, pinned by a hash test in `sim.test.ts`, never edit): random throws; it still deals the multiplayer
+  mode. **V2** deals the single-player books: a bigger die (radius 2 cm, a real D20) and **aimed throws** whose type the
+  seed picks per throw: a high soft **lob** or a gentle **roll** to the middle (25% each), or a low fast **strike** at a
+  die already on the board (50%; the target is chosen at launch, so the first die thrown, with nothing to hit, rolls to
+  the middle). The arena stays 20 cm and the score `face - distance`. About 15% of rounds have a **knock-out**: a die hit
+  hard by another (contact impulse over 2) that is out of the arena within 0.25 s.
+- The round the generator writes (and the book's `diceRound` event) carries `throws` (each die's resolved kind and a
+  strike's target, in throwing order) and `knockouts` (`by`, `victim`, `at` seconds). They exist so the client can
+  comment on the round (`src/utils/commentary.ts`); they never affect a payout. A V1 round has neither.
+- About 1 in 500 V2 rounds ends with a die stacked on another that is slow to settle, so `generate-rounds.ts` rolls any
+  round that plays over 8 s again with a derived nonce (deterministic). The client draws the die at the radius of the
+  round's physics version (`DIE_RADIUS_CM` in `playback.ts`).
 
 ## 43. Bet replay
 

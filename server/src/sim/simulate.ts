@@ -2,8 +2,8 @@
 // is this same function.
 
 import { type Colour, COLOURS, PHYSICS_V1, type PhysicsConfig } from "./config.ts";
-import { drawThrows, type Throw } from "./throws.ts";
-import { type FinalDie, runWorld } from "./world.ts";
+import { drawThrows, type Throw, type ThrowInfo } from "./throws.ts";
+import { type FinalDie, type Knockout, runWorld } from "./world.ts";
 import { byteStream } from "../rng.ts";
 
 export interface SimResult {
@@ -21,6 +21,9 @@ export interface SimResult {
 	final: (FinalDie & { colour: Colour; distance: number })[];
 	duration: number;
 	timedOut: boolean;
+	/** How each die was thrown, in throwing order. Empty for a version that throws at random. */
+	thrown: ThrowInfo[];
+	knockouts: Knockout[];
 }
 
 export function simulate(
@@ -44,6 +47,8 @@ export function simulate(
 			distance: Math.round(Math.sqrt(f.position[0] ** 2 + f.position[1] ** 2) * 1e6) / 1e6
 		})),
 		duration: world.duration,
-		timedOut: world.timedOut
+		timedOut: world.timedOut,
+		thrown: world.thrown,
+		knockouts: world.knockouts
 	};
 }

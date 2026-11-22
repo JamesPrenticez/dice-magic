@@ -30,6 +30,7 @@ import type { DieSample } from "@utils/playback";
 import { buildDieGeometry, buildNumberAtlas } from "./dieGeometry";
 
 const ARENA_RADIUS = 20;
+/** The radius the die geometry is built at; each round scales it to its physics version's die (DIE_RADIUS_CM). */
 const DIE_RADIUS = 1.8;
 /** Everything inside this radius (cm) stays in frame: the arena plus the throwing positions. */
 const FIT_RADIUS = 31;
@@ -178,6 +179,7 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 			samples.forEach((s, i) => {
 				const die = dice[i];
 				die.visible = s.visible;
+				die.scale.setScalar(s.radius / DIE_RADIUS);
 				die.position.set(...s.position);
 				die.quaternion.set(s.quaternion[1], s.quaternion[2], s.quaternion[3], s.quaternion[0]);
 				const material = die.material as MeshStandardMaterial;

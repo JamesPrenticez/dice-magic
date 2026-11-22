@@ -45,6 +45,23 @@ export interface DiceResult {
 /** What the paying die earned beyond a plain win: a 20, a place in the bullseye, or both (the max win). */
 export type Bonus = "twenty" | "bullseye" | "max";
 
+/** How a die was thrown: a high soft lob or a gentle roll to the middle, or a low fast strike at another die. */
+export type ThrowKind = "lob" | "drive" | "strike";
+
+export interface ThrowInfo {
+	colour: Colour;
+	kind: ThrowKind;
+	/** The die a strike was aimed at. */
+	target?: Colour;
+}
+
+/** A die knocked out of the arena by another; `at` is seconds into the playback. */
+export interface KnockoutInfo {
+	by: Colour;
+	victim: Colour;
+	at: number;
+}
+
 /** One pre-simulated round — what a book's `diceRound` event carries. The client only replays it. */
 export interface DiceRound {
 	/** Physics configuration the round was simulated with. */
@@ -65,6 +82,10 @@ export interface DiceRound {
 	thrownAt: number[];
 	/** Seconds of motion. */
 	duration: number;
+	/** How each die was thrown, in throwing order. Absent from rounds that predate throw types. */
+	throws?: ThrowInfo[];
+	/** Dice knocked out by another die. Absent from rounds that predate throw types. */
+	knockouts?: KnockoutInfo[];
 }
 
 export interface DiceRoundEvent extends DiceRound {
