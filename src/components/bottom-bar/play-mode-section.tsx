@@ -2,12 +2,12 @@ import { ICONS } from "@game-ui";
 
 import { SideTrigger } from "./side-trigger";
 
-/** Placeholder: does nothing yet. */
+/** Not built yet: shown disabled. */
 export const AutoplaySection = () => (
-	<SideTrigger $area="autoplay" aria-label="Autoplay" title="Autoplay" icon={ICONS.AutoPlayIcon} />
+	<SideTrigger $area="autoplay" aria-label="Autoplay" title="Autoplay" icon={ICONS.AutoPlayIcon} disabled />
 );
 
-/** Placeholder: does nothing yet. */
+/** Not built yet: shown disabled. */
 export const TurboSection = () => (
-	<SideTrigger $area="turbo" aria-label="Turbo mode" title="Turbo mode" icon={ICONS.SkipIcon} />
+	<SideTrigger $area="turbo" aria-label="Turbo mode" title="Turbo mode" icon={ICONS.SkipIcon} disabled />
 );
