@@ -175,3 +175,9 @@ it("opens the game info from the menu, before any round has been played, and clo
 	expect(onOpenGameInfo).toHaveBeenCalledOnce();
 	expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 });
+
+it("shows the autoplay and turbo buttons disabled until they are built", () => {
+	render(<BottomBar onPlay={() => {}} onOpenGameInfo={() => {}} onOpenReplay={() => {}} />);
+	expect(screen.getByRole("button", { name: "Autoplay" })).toBeDisabled();
+	expect(screen.getByRole("button", { name: "Turbo mode" })).toBeDisabled();
+});

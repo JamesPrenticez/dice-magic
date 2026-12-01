@@ -12,22 +12,25 @@ export const SFX = { fail, play, win };
 const howls = new Map<string, Howl>();
 let track: Howl | undefined;
 
+/** Music (`loop`) streams as an audio element: decoding megabytes of mp3 into memory up front would stall the page. */
 function howl(src: string, loop = false): Howl {
 	let h = howls.get(src);
 	if (!h) {
-		h = new Howl({ src: [src], loop });
+		h = new Howl({ src: [src], loop, html5: loop });
 		howls.set(src, h);
 	}
 	return h;
 }
 
-/** Number of sounds `preloadSounds` waits on. */
-export const SOUND_COUNT = Object.keys(MUSIC).length + Object.keys(SFX).length;
+/** Number of sounds `preloadSounds` waits on: the effects. The music is big, so it loads in the background instead. */
+export const SOUND_COUNT = Object.keys(SFX).length;
 
-/** Fetches and decodes every sound up front, with the same loop settings `playMusic`/`playSfx` use. A sound that
+/** Fetches and decodes every effect up front, with the same loop settings `playSfx` uses, and starts the music
+ *  loading without waiting for it (it is megabytes, and Howler queues `playMusic` until it is ready). A sound that
  *  fails to load counts as done, so it can't block the loading screen. */
 export function preloadSounds(onProgress?: (fraction: number) => void): Promise<void> {
-	const all = [...Object.values(MUSIC).map(src => howl(src, true)), ...Object.values(SFX).map(src => howl(src))];
+	for (const src of Object.values(MUSIC)) howl(src, true);
+	const all = Object.values(SFX).map(src => howl(src));
 	let done = 0;
 	return Promise.all(
 		all.map(
@@ -50,7 +53,7 @@ export function setMasterVolume(value: number) {
 	Howler.volume(value);
 }
 
-/** Howler queues a play() made before the browser's first-tap audio unlock, so no retry is needed here. */
+/** Howler queues a decoded sound's play() made before the browser's first-tap audio unlock; a streamed track needs the retry in `playMusic`. */
 export function setMuted(value: boolean) {
 	Howler.mute(value);
 }
@@ -71,6 +74,8 @@ export function playMusic(src?: string) {
 		if (!next.playing()) {
 			next.volume(0);
 			next.play();
+			// A streamed (html5) track that autoplay blocked is not retried by Howler: start it once audio unlocks.
+			next.once("playerror", () => next.once("unlock", () => track === next && !next.playing() && next.play()));
 		}
 		next.fade(next.volume(), 1, FADE_MS);
 	}
