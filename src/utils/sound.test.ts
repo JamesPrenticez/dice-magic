@@ -33,13 +33,14 @@ vi.mock("howler", () => {
 
 beforeEach(() => vi.clearAllMocks());
 
-it("preloadSounds waits on every sound, reporting progress up to 1", async () => {
+it("preloadSounds waits on the effects, reporting progress up to 1, and only starts the music loading", async () => {
 	const onProgress = vi.fn();
 
 	await preloadSounds(onProgress);
 
 	expect(onProgress).toHaveBeenCalledTimes(SOUND_COUNT);
 	expect(onProgress).toHaveBeenLastCalledWith(1);
+	expect(mocks.made.some(h => h.loop)).toBe(true); // the music was created, so it is fetching
 });
 
 it("playSfx restarts the sound from the top; stopSfx stops it", () => {

@@ -21,13 +21,15 @@ function howl(src: string, loop = false): Howl {
 	return h;
 }
 
-/** Number of sounds `preloadSounds` waits on. */
-export const SOUND_COUNT = Object.keys(MUSIC).length + Object.keys(SFX).length;
+/** Number of sounds `preloadSounds` waits on: the effects. The music is big, so it loads in the background instead. */
+export const SOUND_COUNT = Object.keys(SFX).length;
 
-/** Fetches and decodes every sound up front, with the same loop settings `playMusic`/`playSfx` use. A sound that
+/** Fetches and decodes every effect up front, with the same loop settings `playSfx` uses, and starts the music
+ *  loading without waiting for it (it is megabytes, and Howler queues `playMusic` until it is ready). A sound that
  *  fails to load counts as done, so it can't block the loading screen. */
 export function preloadSounds(onProgress?: (fraction: number) => void): Promise<void> {
-	const all = [...Object.values(MUSIC).map(src => howl(src, true)), ...Object.values(SFX).map(src => howl(src))];
+	for (const src of Object.values(MUSIC)) howl(src, true);
+	const all = Object.values(SFX).map(src => howl(src));
 	let done = 0;
 	return Promise.all(
 		all.map(
