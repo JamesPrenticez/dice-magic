@@ -21,7 +21,7 @@ const Panel = styled.div`
 	color: var(--color-white);
 
 	@media ${breakpoint.landscape} {
-		bottom: calc(100% + var(--spacing-xs));
+		bottom: calc(100% + var(--spacing-md));
 		left: 0;
 	}
 
@@ -40,6 +40,7 @@ const Item = styled.button`
 	background: transparent;
 	color: inherit;
 	font: var(--font-text-sm);
+	font-weight: 500;
 	text-align: left;
 	text-transform: uppercase;
 	cursor: pointer;

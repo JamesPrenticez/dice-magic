@@ -39,6 +39,7 @@ const Table = styled.table`
 		position: relative;
 		text-align: left;
 		text-transform: capitalize;
+		padding-left: 2em;
 	}
 `;
 
@@ -46,7 +47,7 @@ const Table = styled.table`
 const Star = styled.span`
 	position: absolute;
 	top: 50%;
-	right: 100%;
+	left: var(--spacing-xs);
 	transform: translateY(-50%);
 	font-size: 1.6em;
 	line-height: 1;
