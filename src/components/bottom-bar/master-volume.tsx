@@ -23,7 +23,7 @@ const Panel = styled.div`
 	color: var(--color-white);
 
 	@media ${breakpoint.landscape} {
-		bottom: calc(100% + var(--spacing-xs));
+		bottom: calc(100% + var(--spacing-md));
 		left: 0;
 	}
 
