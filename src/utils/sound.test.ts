@@ -1,11 +1,21 @@
 import { Howler } from "howler";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { playMusic, playSfx, preloadSounds, setMasterVolume, setMuted, SFX, SOUND_COUNT, stopSfx } from "./sound";
+import {
+	MUSIC,
+	playMusic,
+	playSfx,
+	preloadSounds,
+	setMasterVolume,
+	setMuted,
+	SFX,
+	SOUND_COUNT,
+	stopSfx
+} from "./sound";
 
 // A Howl that "loads" the moment something listens for it, and records what was asked of it.
 const mocks = vi.hoisted(() => {
-	const made: { src: string; loop: boolean; play: () => void; stop: () => unknown }[] = [];
+	const made: { src: string; loop: boolean; html5: boolean; play: () => void; stop: () => unknown }[] = [];
 	return { made };
 });
 
@@ -22,9 +32,11 @@ vi.mock("howler", () => {
 		once = (event: string, fn: () => void) => {
 			if (event === "load") fn();
 		};
-		constructor({ src, loop }: { src: string[]; loop?: boolean }) {
+		html5: boolean;
+		constructor({ src, loop, html5 }: { src: string[]; loop?: boolean; html5?: boolean }) {
 			this.src = src[0];
 			this.loop = !!loop;
+			this.html5 = !!html5;
 			mocks.made.push(this);
 		}
 	}
@@ -71,4 +83,11 @@ it("playMusic starts a looping track, and is a no-op when it is already the trac
 	expect(theme.play).toHaveBeenCalledOnce();
 
 	playMusic(); // fade to silence
+});
+
+it("streams the music (html5) but decodes the effects", () => {
+	playMusic(MUSIC.background);
+	playSfx(SFX.win);
+	expect(mocks.made.find(h => h.src === MUSIC.background)?.html5).toBe(true);
+	expect(mocks.made.find(h => h.src === SFX.win)?.html5).toBe(false);
 });

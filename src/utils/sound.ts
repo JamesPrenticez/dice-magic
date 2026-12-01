@@ -12,10 +12,11 @@ export const SFX = { fail, play, win };
 const howls = new Map<string, Howl>();
 let track: Howl | undefined;
 
+/** Music (`loop`) streams as an audio element: decoding megabytes of mp3 into memory up front would stall the page. */
 function howl(src: string, loop = false): Howl {
 	let h = howls.get(src);
 	if (!h) {
-		h = new Howl({ src: [src], loop });
+		h = new Howl({ src: [src], loop, html5: loop });
 		howls.set(src, h);
 	}
 	return h;
