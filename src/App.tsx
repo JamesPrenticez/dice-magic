@@ -86,7 +86,7 @@ export function App() {
 				<SceneManager activeKey={phase} scenes={scenes} />
 			</Canvas>
 
-			{phase === "game" && <DiceScene />}
+			{(phase === "game" || phase === "tutorial") && <DiceScene />}
 
 			{/* A replay has no session or wallet, so nothing settles, syncs or listens. */}
 			{!REPLAY && <StoreSync />}
