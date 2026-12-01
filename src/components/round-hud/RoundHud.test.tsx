@@ -55,6 +55,27 @@ it("says the dice are rolling once they are thrown, and drops the order", () => 
 	expect(screen.queryByRole("list", { name: "Throwing order" })).not.toBeInTheDocument();
 });
 
+it("comments on each throw as it is made, and says nothing for a round without throw types", () => {
+	clock.now = 1_000 + ANNOUNCE_MS + 1_300;
+	const dice = makeDiceRound({
+		winners: ["red"],
+		duration: 4,
+		dice: makeDice(),
+		throws: [
+			{ colour: "red", kind: "drive" },
+			{ colour: "green", kind: "strike", target: "red" }
+		]
+	});
+	useRoundStore.setState({ round: round(["red"], { dice }) });
+	const { unmount } = render(<RoundHud />);
+	expect(screen.getByText("Green fires straight at Red!")).toBeInTheDocument();
+	unmount();
+
+	useRoundStore.setState({ round: round(["red"]) });
+	render(<RoundHud />);
+	expect(screen.queryByText(/fires straight|rolls it gently/)).not.toBeInTheDocument();
+});
+
 it("names the winner and shows the player's win with the scoreboard once the dice settle", () => {
 	clock.now = afterReplay;
 	useRoundStore.setState({ round: round(["red"]) });

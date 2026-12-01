@@ -14,8 +14,9 @@ import "../routes/debug.ts";
 
 const { base, call, newSession } = startTestServer(3011);
 
+// The RGS refuses a session that has not authenticated, so authenticate first (it returns the balance too).
 const balance = async (sessionID: string) =>
-	(await call("POST", "/wallet/balance", { body: { sessionID } })).json.balance.amount;
+	(await call("POST", "/wallet/authenticate", { body: { sessionID } })).json.balance.amount;
 
 test("force-outcome pins the winning colour, and {} clears it", async () => {
 	const forced = await call("POST", "/api/debug/force-outcome", { body: { winner: "green" } });
@@ -133,7 +134,7 @@ test("reset-session kills every token", async () => {
 
 	const dead = await call("POST", "/wallet/balance", { body: { sessionID: token } });
 	assert.equal(dead.status, 400);
-	assert.equal(dead.json.error, "ERR_IS");
+	assert.equal(dead.json.error, "ERR_VAL");
 });
 
 test("a browser on another origin can reach the API: the preflight is answered and responses allow it", async () => {

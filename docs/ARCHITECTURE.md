@@ -88,12 +88,13 @@ The colour is the SDK bet mode. A `round` is `{ betID, mode, amount, payoutMulti
 There is no websocket and no shared clock.
 
 Rules: **money on the wire is an integer with six decimals** (`1000000` = 1.00), converted to the client's decimal
-strings (`"1.00"`) only inside `src/api`; failures are a non-2xx with `{ error: "ERR_*", message }` (`ERR_IS` invalid
-session, `ERR_IPB` insufficient balance, `ERR_GLE` limit, `ERR_VAL` invalid request, `ERR_GEN` server). The client's
+strings (`"1.00"`) only inside `src/api`; failures are a non-2xx with `{ error: "ERR_*", message }` (`ERR_VAL` any invalid
+request, including an unknown or unauthenticated session, a bad amount and a round already active; `ERR_IPB`
+insufficient balance; `ERR_GLE` gambling limits; `ERR_ACT` 429 retry shortly; `ERR_GEN` server; and a bodiless 423 on
+`/wallet/play` when bets are paused). The client's
 types are in `src/types/api.ts`; `server/openapi.yaml` (Swagger UI at `GET /docs`) is the human-readable contract.
-Both are kept in step by hand — a change to a route or a wire shape updates both in the same commit. Unconfirmed
-against a real RGS: the exact `round` field names, the error body, and whether `payoutMultiplier` is decimal (as
-here) or the book's integer.
+Both are kept in step by hand — a change to a route or a wire shape updates both in the same commit. The shapes
+are Stake's published ones (`docs/STAKE-LAUNCH-TEMP-PLAN.md` §1): `payoutMultiplier` is the decimal multiplier.
 
 ## 6. Player session
 
@@ -104,7 +105,7 @@ caches the ID; the server remains authoritative.
 ## 7. Client API layer
 
 `src/api/index.ts` is the **only** file in `src/` that knows the RGS shapes (integer money, `mode`, `state` events), the
-URLs or `fetch`. It owns session bootstrap, the `ERR_IS` handling, and the adapters that turn an RGS round into the
+URLs or `fetch`. It owns session bootstrap, the stale-session handling, and the adapters that turn an RGS round into the
 domain `Round` and micro-units into decimal strings. Everything else calls plain typed functions —
 `api.placeBet({ stake, colour })`, `api.endRound()`, `api.getBalance()`, `api.getCurrent()` — and never sees a wire
 shape. One `/wallet/play` request is allowed in flight at a time.
@@ -138,8 +139,8 @@ animation) — presentation concerns only.
 ## 11. Outcome generation
 
 Outcomes are generated **offline**. A deterministic fixed-step physics simulation (`server/src/sim/`, versioned
-`PHYSICS_V1`, no `Math.random`, no trig - bit-identical anywhere) throws four dice with collisions and records where
-every die lands and which face is up. Those rounds become the SDK's books (§42). At bet time the server only
+`PHYSICS_V1` and `PHYSICS_V2`, no `Math.random`, no trig - bit-identical anywhere) throws four dice with collisions and
+records where every die lands and which face is up. Those rounds become the SDK's books (§42). At bet time the server only
 **selects** a book by weight; the client never calls its own RNG and never re-simulates: it replays the book's
 keyframes.
 
@@ -247,7 +248,7 @@ In production Stake creates the session and launches the game with `?sessionID=�
 for that launch: `POST /api/session` makes an HMAC-SHA256-signed HTTP round-trip to `POST /operator/launch`
 (`X-Operator-ID`, `X-Timestamp`, `X-HMAC-SHA256`), then mints a session whose token is the `sessionID`. The secret never
 reaches the browser. The ID is persisted to `localStorage` under `${GAME_ID}.sessionID`; `initSession()` is
-adopt-from-URL → restore-and-authenticate → mint (dev only), and any `ERR_IS` clears it and sends the client back to
+adopt-from-URL → restore-and-authenticate → mint (dev only), and an `ERR_VAL` from authenticate or balance (the RGS has no separate session code) clears it and sends the client back to
 `loading`. (The HMAC ceremony and `POST /api/session/refresh` are template leftovers the real RGS doesn't use; they
 stay because the mock still launches through them.)
 
@@ -317,7 +318,7 @@ new game by replacing the round and scenes, not the plumbing.
 The Stake Math SDK (Python >= 3.12; Rust only for its optimiser) is **build-time tooling**. Pipeline:
 
 ```text
-generate-rounds.ts (PHYSICS_V1, fixed master seed) → rounds.jsonl → math/games/dice_magic (run_spin() reads round i)
+generate-rounds.ts (PHYSICS_V2, fixed master seed) → rounds.jsonl → math/games/dice_magic (run_spin() reads round i)
    → books_<colour>.jsonl.zst + lookUpTable_<colour>.csv + index.json → server/data/ → loaded by the mock RGS at boot
 ```
 
@@ -337,6 +338,21 @@ any multiplier, regenerate, and `server/src/rules.test.ts` fails until `src/cons
 Run `pnpm math:setup` once (Python venv in `math/env`), then `pnpm math:rounds` and `pnpm math:books` to regenerate `server/data/`. The server never edits a published book or table; a physics
 change is a new `PHYSICS_Vn` and a regenerated set. Dice collisions are part of the simulation that makes the books,
 so every replayed round shows real collisions.
+
+### Physics versions and throw types
+
+- **V1** (published, pinned by a hash test in `sim.test.ts`, never edit): random throws; it still deals the multiplayer
+  mode. **V2** deals the single-player books: a bigger die (radius 2 cm, a real D20) and **aimed throws** whose type the
+  seed picks per throw: a high soft **lob** or a gentle **roll** to the middle (25% each), or a low fast **strike** at a
+  die already on the board (50%; the target is chosen at launch, so the first die thrown, with nothing to hit, rolls to
+  the middle). The arena stays 20 cm and the score `face - distance`. About 15% of rounds have a **knock-out**: a die hit
+  hard by another (contact impulse over 2) that is out of the arena within 0.25 s.
+- The round the generator writes (and the book's `diceRound` event) carries `throws` (each die's resolved kind and a
+  strike's target, in throwing order) and `knockouts` (`by`, `victim`, `at` seconds). They exist so the client can
+  comment on the round (`src/utils/commentary.ts`); they never affect a payout. A V1 round has neither.
+- About 1 in 500 V2 rounds ends with a die stacked on another that is slow to settle, so `generate-rounds.ts` rolls any
+  round that plays over 8 s again with a derived nonce (deterministic). The client draws the die at the radius of the
+  round's physics version (`DIE_RADIUS_CM` in `playback.ts`).
 
 ## 43. Bet replay
 

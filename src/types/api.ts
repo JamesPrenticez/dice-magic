@@ -45,6 +45,23 @@ export interface DiceResult {
 /** What the paying die earned beyond a plain win: a 20, a place in the bullseye, or both (the max win). */
 export type Bonus = "twenty" | "bullseye" | "max";
 
+/** How a die was thrown: a high soft lob or a gentle roll to the middle, or a low fast strike at another die. */
+export type ThrowKind = "lob" | "drive" | "strike";
+
+export interface ThrowInfo {
+	colour: Colour;
+	kind: ThrowKind;
+	/** The die a strike was aimed at. */
+	target?: Colour;
+}
+
+/** A die knocked out of the arena by another; `at` is seconds into the playback. */
+export interface KnockoutInfo {
+	by: Colour;
+	victim: Colour;
+	at: number;
+}
+
 /** One pre-simulated round — what a book's `diceRound` event carries. The client only replays it. */
 export interface DiceRound {
 	/** Physics configuration the round was simulated with. */
@@ -65,6 +82,10 @@ export interface DiceRound {
 	thrownAt: number[];
 	/** Seconds of motion. */
 	duration: number;
+	/** How each die was thrown, in throwing order. Absent from rounds that predate throw types. */
+	throws?: ThrowInfo[];
+	/** Dice knocked out by another die. Absent from rounds that predate throw types. */
+	knockouts?: KnockoutInfo[];
 }
 
 export interface DiceRoundEvent extends DiceRound {
@@ -113,7 +134,8 @@ export interface RgsBetConfig {
 export interface AuthenticateResponse {
 	balance: RgsBalance;
 	config: RgsBetConfig;
-	round: RgsRound | null;
+	/** Only present while the player has an unfinished round. */
+	round?: RgsRound;
 }
 
 /** POST /wallet/play. */
@@ -212,7 +234,11 @@ export interface DebugSimulation {
 	latencyMs: number;
 	/** 0..1 chance each non-debug request fails with a simulated 500. */
 	errorRate: number;
+	/** Makes every /wallet/play fail as the RGS can: gambling limits, slow down, or bets paused (423). */
+	playError: RgsPlayError | null;
 }
+
+export type RgsPlayError = "ERR_GLE" | "ERR_ACT" | "PAUSED";
 
 /** GET /api/debug/state, and the echo returned by force-outcome / simulate. */
 export interface DebugStateResponse {

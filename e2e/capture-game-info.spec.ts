@@ -125,7 +125,7 @@ test("the controls, numbered, on a wide and a narrow screen", async ({ page }) =
 
 test("the replay panel", async ({ page }) => {
 	await page.setViewportSize(DESKTOP);
-	await page.goto("/?replay=true&game=dice-magic&version=1&mode=red&event=0&amount=1000000");
+	await page.goto("/?replay=true&game=dice-magic&version=1&mode=red&event=3&amount=1000000");
 	const play = page.getByRole("button", { name: "Play", exact: true });
 	await play.waitFor({ timeout: 30_000 });
 	await save(page, "replay", await around(page, [play.locator("../..")], 14));

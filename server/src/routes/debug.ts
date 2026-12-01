@@ -7,11 +7,14 @@
 // latency/errors. Each game module clears its own rounds on reset-session via onDebugReset (debug-state.ts).
 
 import { config } from "../config.ts";
-import { getDebugState, resetDebugState, setForcedOutcome, setSimulation } from "../debug-state.ts";
+import { getDebugState, type PlayError, resetDebugState, setForcedOutcome, setSimulation } from "../debug-state.ts";
 import { HttpError, route } from "../http.ts";
 import { toCents } from "../money.ts";
 import { adjustBalance, requireSession, resetBalances, resetSessions } from "../sessions.ts";
 import { COLOURS } from "../sim/config.ts";
+
+/** The /wallet/play failures the mock can be told to produce. */
+const PLAY_ERRORS: readonly string[] = ["ERR_GLE", "ERR_ACT", "PAUSED"];
 
 /** The bonus payouts a round can be forced to carry (a plain win is just a win). */
 const BONUSES: readonly string[] = ["twenty", "bullseye", "max"];
@@ -51,12 +54,20 @@ if (config.debugControls) {
 
 	// Body: { latencyMs?, errorRate? } — only the provided fields change.
 	route("POST", "/api/debug/simulate", ctx => {
-		const body = (ctx.body ?? {}) as { latencyMs?: unknown; errorRate?: unknown };
+		const body = (ctx.body ?? {}) as { latencyMs?: unknown; errorRate?: unknown; playError?: unknown };
 		const errorRate = optNumber(body.errorRate, "errorRate");
 		if (errorRate !== undefined && errorRate > 1) {
 			throw new HttpError(400, "invalid_debug_request", "errorRate must be between 0 and 1");
 		}
-		setSimulation({ latencyMs: optNumber(body.latencyMs, "latencyMs"), errorRate });
+		const { playError } = body;
+		if (playError != null && !PLAY_ERRORS.includes(playError as PlayError)) {
+			throw new HttpError(400, "invalid_debug_request", `playError must be null or one of: ${PLAY_ERRORS.join(", ")}`);
+		}
+		setSimulation({
+			latencyMs: optNumber(body.latencyMs, "latencyMs"),
+			errorRate,
+			...(playError === undefined ? {} : { playError: playError as PlayError | null })
+		});
 		return getDebugState();
 	});
 

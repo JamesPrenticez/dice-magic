@@ -20,6 +20,13 @@ const announceOf = (round: PlayedRound): number => round.announceMs ?? ANNOUNCE_
 
 export type DieState = "normal" | "winner" | "eliminated";
 
+/**
+ * How big the die is drawn (circumradius, cm) for each physics version a round can carry. V1's is the size it was always
+ * drawn at (its simulated die is smaller); V2's matches its simulated die, a real D20's size.
+ */
+export const DIE_RADIUS_CM: Record<string, number> = { "physics-v1": 1.8, "physics-v2": 2 };
+const DEFAULT_DIE_RADIUS_CM = DIE_RADIUS_CM["physics-v1"];
+
 export interface DiePose {
 	/** [x, y, z] in cm, sim frame (z up). */
 	position: [number, number, number];
@@ -32,12 +39,20 @@ export interface DieSample extends DiePose {
 	visible: boolean;
 	/** Winner / eliminated marking — only once the round is in results. */
 	state: DieState;
+	/** Circumradius to draw the die at, cm. */
+	radius: number;
 }
 
 /** A die that has fallen this far (cm) below the floor has left play; it is no longer drawn. */
 export const FALLEN_BELOW = -30;
 
-const HIDDEN: DieSample = { position: [0, 0, 0], quaternion: [1, 0, 0, 0], visible: false, state: "normal" };
+const HIDDEN: DieSample = {
+	position: [0, 0, 0],
+	quaternion: [1, 0, 0, 0],
+	visible: false,
+	state: "normal",
+	radius: DEFAULT_DIE_RADIUS_CM
+};
 
 /**
  * Poses every die at `seconds` into the playback: positions blend linearly, orientations along the short arc
@@ -89,6 +104,7 @@ export function sampleRound(round: PlayedRound | null, nowMs: number): DieSample
 	const seconds = playbackSeconds(round, nowMs);
 	const poses = interpolateFrames(dice.keyframes, dice.keyframeHz, seconds);
 	const done = stageOf(round, nowMs) === "results";
+	const radius = DIE_RADIUS_CM[dice.version] ?? DEFAULT_DIE_RADIUS_CM;
 	return poses.map((pose, die) => {
 		const result = dice.dice[die];
 		const state: DieState = !done
@@ -98,6 +114,6 @@ export function sampleRound(round: PlayedRound | null, nowMs: number): DieSample
 				: result && dice.winners.includes(result.colour)
 					? "winner"
 					: "normal";
-		return { ...pose, visible: seconds >= dice.thrownAt[die] && pose.position[2] > FALLEN_BELOW, state };
+		return { ...pose, visible: seconds >= dice.thrownAt[die] && pose.position[2] > FALLEN_BELOW, state, radius };
 	});
 }

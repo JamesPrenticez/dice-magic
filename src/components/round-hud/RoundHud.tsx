@@ -9,8 +9,9 @@ import { useRoundStore } from "@stores/roundStore";
 import { useSharedRoundStore } from "@stores/sharedRoundStore";
 import type { Bonus } from "@type/api";
 import { breakpoint } from "@utils/breakpoint";
+import { commentaryAt } from "@utils/commentary";
 import { formatDecimalMoney } from "@utils/formatMoney";
-import { betResult } from "@utils/playback";
+import { betResult, playbackSeconds } from "@utils/playback";
 
 import { Dot } from "./Dot";
 import { Scoreboard } from "./Scoreboard";
@@ -86,6 +87,23 @@ const Line = styled.div`
 	@media ${breakpoint.tablet} {
 		font: var(--font-text-sm);
 	}
+`;
+
+const commentaryIn = keyframes`
+	from {
+		opacity: 0;
+		transform: translateY(-0.4rem);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+`;
+
+/* The commentator's line while the dice roll; a new line (new key) fades in afresh. */
+const Commentary = styled(Line)`
+	animation: ${commentaryIn} 250ms both;
+	font-weight: bold;
 `;
 
 /* Modelled on the roulette winner banner: a dark strip fading out at both edges, in and out over PAYOUT_MS. */
@@ -199,13 +217,14 @@ export function RoundHud({ currency: currencyOverride }: { currency?: string }) 
 	const shared = useSharedRoundStore(s => s.round);
 	const sharedBet = useSharedRoundStore(s => s.bet);
 	const offset = useSharedRoundStore(s => s.clockOffset);
-	const now = useNow(250);
+	const now = useNow(100);
 	const betting = GAME_MODE === "multi" && !round && shared?.phase === "betting";
 	const secondsLeft = shared ? Math.max(0, Math.ceil((shared.deadline - offset - now) / 1000)) : 0;
 
 	const money = (amount: string) => formatDecimalMoney(amount, currency);
 	const winners = round?.dice.winners ?? [];
 	const result = round && betResult(round);
+	const commentary = round && stage === "playing" ? commentaryAt(round.dice, playbackSeconds(round, now)) : null;
 
 	// The round whose payout has been on screen for PAYOUT_MS; a new round is never equal to it.
 	const [expiredRound, setExpiredRound] = useState<typeof round>(null);
@@ -228,6 +247,8 @@ export function RoundHud({ currency: currencyOverride }: { currency?: string }) 
 						{stage === "results" && "No winner"}
 					</Heading>
 				)}
+
+				{commentary && <Commentary key={commentary.id}>{commentary.text}</Commentary>}
 
 				{round && stage === "announcing" && (
 					<Chips aria-label="Throwing order">

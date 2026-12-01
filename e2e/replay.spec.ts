@@ -2,8 +2,9 @@ import { expect, test } from "@playwright/test";
 
 import { placeBet, settledBalance } from "./helpers";
 
-// Book 0 is a plain win for red (3.22x for red, nothing for the others), so its replay is known without dealing a bet.
-// Red's books 32, 39 and 59 are a 20, a bullseye and a 20 in the bullseye: 5x, 7x and the 50x max win.
+// Red's book 3 is a plain win (3.22x for red, nothing for the others), so its replay is known without dealing a bet.
+// Red's books 50, 20 and 247 are a 20, a bullseye and a 20 in the bullseye: 5x, 7x and the 50x max win. Green's book 1
+// is a loss. These ids are from the PHYSICS_V2 books: regenerating the rounds changes them.
 const replayUrl = (mode: string, event: number | string, amount = 2_000_000) =>
 	`/?replay=true&game=dice-magic&version=1&mode=${mode}&event=${event}&amount=${amount}`;
 
@@ -15,7 +16,7 @@ test("a replay loads on its own, shows the bet and its cost, and has no betting 
 	const requests: string[] = [];
 	page.on("request", r => requests.push(new URL(r.url()).pathname));
 
-	await page.goto(replayUrl("red", 0));
+	await page.goto(replayUrl("red", 3));
 
 	await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible({ timeout: 20_000 });
 	await expect(page.getByText("Bet on").locator("..")).toContainText("red");
@@ -29,7 +30,7 @@ test("a replay loads on its own, shows the bet and its cost, and has no betting 
 });
 
 test("Play replays the round exactly as dealt, keeps the win in view, and Play again replays it", async ({ page }) => {
-	await page.goto(replayUrl("red", 0));
+	await page.goto(replayUrl("red", 3));
 	await page.getByRole("button", { name: "Play", exact: true }).click();
 
 	await expect(page.getByRole("button", { name: "Play", exact: true })).toHaveCount(0);
@@ -48,9 +49,9 @@ test("Play replays the round exactly as dealt, keeps the win in view, and Play a
 });
 
 for (const [event, label, multiplier, announced] of [
-	[32, "a win on a 20", "5.00x", "Rolled a 20!"],
-	[39, "a win in the bullseye", "7.00x", "Bullseye!"],
-	[59, "a 20 in the bullseye", "50.00x", "A 20 in the bullseye! Max win!"]
+	[50, "a win on a 20", "5.00x", "Rolled a 20!"],
+	[20, "a win in the bullseye", "7.00x", "Bullseye!"],
+	[247, "a 20 in the bullseye", "50.00x", "A 20 in the bullseye! Max win!"]
 ] as const) {
 	test(`replaying ${label} pays ${multiplier} and announces it`, async ({ page }) => {
 		await page.goto(replayUrl("red", event, 1_000_000));
@@ -64,7 +65,7 @@ for (const [event, label, multiplier, announced] of [
 }
 
 test("a losing replay shows no win", async ({ page }) => {
-	await page.goto(replayUrl("green", 0));
+	await page.goto(replayUrl("green", 1));
 	await page.getByRole("button", { name: "Play", exact: true }).click();
 
 	await expect(page.getByRole("button", { name: "Play again", exact: true })).toBeVisible({ timeout: 45_000 });

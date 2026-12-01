@@ -129,6 +129,17 @@ describe("sampleRound", () => {
 		expect(visible(0.5)).toEqual([true, true, true, false]); // the fourth waits until t = 5
 	});
 
+	it("draws the die at the size of the round's physics version, and at V1's for one it does not know", () => {
+		const radius = (version: string) =>
+			sampleRound(
+				playing({ dice: makeDiceRound({ version, keyframeHz: 2, keyframes: FRAMES, thrownAt: [0, 0, 0, 0] }) }),
+				at(0.1)
+			)[0].radius;
+		expect(radius("physics-v1")).toBe(1.8);
+		expect(radius("physics-v2")).toBe(2);
+		expect(radius("physics-v9")).toBe(1.8);
+	});
+
 	it("poses visible dice from the keyframes at the elapsed time", () => {
 		const [red] = sampleRound(playing(), at(0.25));
 		expect(red.position).toEqual([5, 0, 1]);

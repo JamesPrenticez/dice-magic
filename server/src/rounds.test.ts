@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { rollDiceRound, scoreDice } from "./rounds.ts";
-import { type Colour, COLOURS, PHYSICS_V1 } from "./sim/config.ts";
+import { type Colour, COLOURS, PHYSICS_V1, PHYSICS_V2 } from "./sim/config.ts";
 import { simulate } from "./sim/simulate.ts";
 
 const die = (colour: Colour, face: number, distance: number, eliminated = false) => ({
@@ -97,4 +97,26 @@ test("winners are exactly the surviving dice holding the maximum score", () => {
 		);
 		assert.ok(winners.length >= 1);
 	}
+});
+
+test("a V2 round carries how each die was thrown and who was knocked out; a V1 round does not", () => {
+	const v1 = rollDiceRound("dice", "client", 1).playback;
+	assert.equal("throws" in v1, false);
+	assert.equal("knockouts" in v1, false);
+
+	let sawKnockout = false;
+	for (let nonce = 0; nonce < 30; nonce++) {
+		const a = rollDiceRound("dice", "client", nonce, PHYSICS_V2);
+		assert.deepEqual(a, rollDiceRound("dice", "client", nonce, PHYSICS_V2));
+		assert.equal(a.outcome.version, PHYSICS_V2.version);
+		assert.deepEqual(
+			a.playback.throws?.map(t => t.colour),
+			a.outcome.order
+		);
+		for (const k of a.playback.knockouts ?? []) {
+			sawKnockout = true;
+			assert.equal(a.outcome.dice.find(d => d.colour === k.victim)?.eliminated, true);
+		}
+	}
+	assert.ok(sawKnockout, "30 V2 rounds should include a knock-out");
 });

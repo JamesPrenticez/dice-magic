@@ -1,4 +1,4 @@
-// Generates the dice rounds the Stake Math SDK turns into books (BUILD-PLAN Phase B): runs the PHYSICS_V1 simulation
+// Generates the dice rounds the Stake Math SDK turns into books (BUILD-PLAN Phase B): runs the PHYSICS_V2 simulation
 // once per round id and writes math/games/dice_magic/rounds/<id>.json. Deterministic — round i is always the same
 // from MASTER_SEED — so regenerating yields identical books. Run through `pnpm math:build`.
 //
@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 
 import { rollDiceRound } from "../src/rounds.ts";
+import { PHYSICS_V2 } from "../src/sim/config.ts";
 
 const MASTER_SEED = "dice-magic-books-v1";
 const CLIENT_SEED = "dice-magic";
@@ -21,10 +22,28 @@ interface Job {
 	workers: number;
 }
 
+/** Nonce step between re-rolls of the same round id. */
+const RETRY_STEP = 1_000_000;
+/** A round that plays longer than this (seconds) is rolled again: normal ones take about 5. */
+const MAX_ROUND_SECONDS = 8;
+
+/**
+ * Rolls round `id`. About 1 in 500 V2 rounds ends with a die balanced on another that takes a long time to settle, or
+ * never does (the safety cut-off is 20 s), so the replay would drag: those are rolled again with a derived nonce, so the
+ * books stay deterministic.
+ */
+function rollSettled(id: number) {
+	for (let attempt = 0; attempt < 20; attempt++) {
+		const roll = rollDiceRound(MASTER_SEED, CLIENT_SEED, id + attempt * RETRY_STEP, PHYSICS_V2);
+		if (roll.playback.duration < MAX_ROUND_SECONDS) return roll;
+	}
+	throw new Error(`Round ${id} never settled`);
+}
+
 function generate({ rounds, worker, workers }: Job): number {
 	let written = 0;
 	for (let id = worker; id < rounds; id += workers) {
-		const { outcome, playback } = rollDiceRound(MASTER_SEED, CLIENT_SEED, id);
+		const { outcome, playback } = rollSettled(id);
 		// Throws are for replaying the physics, not for showing the round, so they stay out of the book.
 		const { version, order, dice, winners } = outcome;
 		writeFileSync(`${OUT_DIR}${id}.json`, JSON.stringify({ id, version, order, dice, winners, ...playback }));

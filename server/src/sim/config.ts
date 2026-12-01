@@ -1,6 +1,6 @@
 // Versioned physics configuration (DICE-MAGIC-SPEC §6, §10). Units: cm, seconds, mass 1, z up, arena centred on the
 // origin with the floor at z = 0. A published round must always be replayed with the config named by its `version`;
-// change any value here and you must add a new PHYSICS_V2 rather than edit V1.
+// change any value here and you must add a new version (PHYSICS_V3 …) rather than edit one.
 
 export const COLOURS = ["red", "green", "blue", "purple"] as const;
 export type Colour = (typeof COLOURS)[number];
@@ -54,4 +54,51 @@ export const PHYSICS_V1 = {
 	maxSpin: 40
 } as const;
 
-export type PhysicsConfig = typeof PHYSICS_V1;
+/** How a die is thrown in a mixed-style version: a high soft lob or a gentle roll to the middle, or a low fast strike at
+ *  a die already on the board. */
+export type ThrowKind = "lob" | "drive" | "strike";
+
+export interface ThrowStyle {
+	/** Share of throws that are lobs and rolls to the middle; the rest are strikes. */
+	lob: number;
+	drive: number;
+	/** Upward speed range per kind, cm/s: a flatter throw is a faster one. */
+	lift: Record<ThrowKind, readonly [number, number]>;
+	/** Half-width of the aiming error per kind: horizontal speed = the speed that lands on target x (1 ± error). */
+	error: Record<ThrowKind, number>;
+}
+
+type Widen<T> = {
+	readonly [K in keyof T]: T[K] extends string
+		? string
+		: T[K] extends number
+			? number
+			: T[K] extends readonly [number, number]
+				? readonly [number, number]
+				: T[K];
+};
+
+/** A physics version's numbers. `throwStyle` is set by versions that aim their throws (V2); V1 throws at random. */
+export type PhysicsConfig = Widen<typeof PHYSICS_V1> & { readonly throwStyle?: ThrowStyle };
+
+/**
+ * V2 (never edit once published): a bigger die (a real D20 is about 2 cm across its corners), and throws that are aimed
+ * instead of random: some lobs, some gentle rolls to the middle, some low fast strikes at a die on the board, so dice
+ * collide often and one can knock another off the edge. The arena stays 20 cm so the score, face − distance, stays easy
+ * to do in your head. Tuned on 800 same-seed rounds: a knock-out in about 15%, 0.35 dice a round lost on their own.
+ */
+export const PHYSICS_V2: PhysicsConfig = {
+	...PHYSICS_V1,
+	version: "physics-v2",
+	diceRadius: 2,
+	startRadius: 22,
+	startHeight: 5,
+	friction: 0.8,
+	restitution: 0.15,
+	throwStyle: {
+		lob: 0.25,
+		drive: 0.25,
+		lift: { lob: [170, 290], drive: [100, 160], strike: [40, 100] },
+		error: { lob: 0.15, drive: 0.08, strike: 0.08 }
+	}
+};

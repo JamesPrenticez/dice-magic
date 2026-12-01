@@ -3,14 +3,15 @@
 // (1_000_000 = 1.00); a bet mode is a colour. Errors are `{ error: "ERR_*", message }`.
 //
 // Outcomes come from the Math SDK's books (books.ts): a bet picks one by weight and pays its payoutMultiplier. The odds
-// live in math/games/dice_magic, not here. Unconfirmed against a real RGS: the exact `round` fields, the error body,
-// and whether `payoutMultiplier` is the decimal multiplier (assumed) or the book's integer.
+// live in math/games/dice_magic, not here. Shapes follow Stake's published docs (docs/STAKE-LAUNCH-TEMP-PLAN.md §1):
+// `payoutMultiplier` is the decimal multiplier, every call before /wallet/authenticate is ERR_VAL, and bad requests of
+// any kind (unknown session, amount outside the bet levels, a round already active) are ERR_VAL.
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { type Book, findBook, getBook, pickBook } from "../books.ts";
 import { config } from "../config.ts";
-import { getForcedOutcome, onDebugReset } from "../debug-state.ts";
+import { getForcedOutcome, getSimulation, onDebugReset } from "../debug-state.ts";
 import { HttpError, route } from "../http.ts";
 import { toCents } from "../money.ts";
 import { adjustBalance, getSession, type Session } from "../sessions.ts";
@@ -74,10 +75,15 @@ function pickRound(colour: Colour) {
 	}
 }
 
-function sessionOf(body: unknown): Session {
+/** Sessions that have called /wallet/authenticate: the RGS refuses every other call until then. */
+const authenticated = new WeakSet<Session>();
+
+function sessionOf(body: unknown, { authenticating = false } = {}): Session {
 	const id = (body as { sessionID?: unknown } | undefined)?.sessionID;
 	const session = typeof id === "string" ? getSession(id) : undefined;
-	if (!session) throw rgsError(400, "ERR_IS", "Invalid or expired session");
+	if (!session) throw rgsError(400, "ERR_VAL", "invalid session");
+	if (authenticating) authenticated.add(session);
+	else if (!authenticated.has(session)) throw rgsError(400, "ERR_VAL", "session not authenticated");
 	return session;
 }
 
@@ -103,7 +109,7 @@ function close(session: Session, r: ActiveRound) {
 }
 
 route("POST", "/wallet/authenticate", ctx => {
-	const session = sessionOf(ctx.body);
+	const session = sessionOf(ctx.body, { authenticating: true });
 	const round = active.get(session.playerId);
 	return {
 		balance: balanceOf(session),
@@ -113,9 +119,25 @@ route("POST", "/wallet/authenticate", ctx => {
 			stepBet: STEP_BET,
 			defaultBetLevel: BET_LEVELS.includes(1_000_000) ? 1_000_000 : BET_LEVELS[0],
 			betLevels: BET_LEVELS,
-			jurisdiction: { socialCasino: false, disabledFullscreen: false, disabledTurbo: false }
+			gameModes: COLOURS.map(mode => ({ mode, costMultiplier: 1, maxBet: MAX_BET })),
+			user: { id: createHash("sha256").update(session.playerId).digest("hex").slice(0, 16) },
+			jurisdiction: {
+				socialCasino: false,
+				disabledFullscreen: false,
+				disabledTurbo: false,
+				disabledSuperTurbo: false,
+				disabledAutoplay: false,
+				disabledSlamstop: false,
+				disabledSpacebar: false,
+				disabledBuyFeature: false,
+				displayNetPosition: false,
+				displayRTP: false,
+				displaySessionTimer: false,
+				minimumRoundDuration: 0
+			}
 		},
-		round: round ? roundView(round, true) : null
+		// Only present while a round is unfinished.
+		...(round ? { round: roundView(round, true) } : {})
 	};
 });
 
@@ -123,6 +145,13 @@ route("POST", "/wallet/balance", ctx => ({ balance: balanceOf(sessionOf(ctx.body
 
 route("POST", "/wallet/play", ctx => {
 	const session = sessionOf(ctx.body);
+	const forced = getSimulation().playError;
+	if (forced === "PAUSED") {
+		ctx.res.writeHead(423).end(); // new bets paused (maintenance): no ERR_* body
+		return;
+	}
+	if (forced === "ERR_ACT") throw rgsError(429, "ERR_ACT", "slow down, try again shortly");
+	if (forced === "ERR_GLE") throw rgsError(400, "ERR_GLE", "gambling limits exceeded");
 	const { amount: rawAmount, mode: rawMode } = ctx.body as { amount?: unknown; mode?: unknown };
 	const mode = String(rawMode ?? "").toLowerCase() as Colour;
 	if (!COLOURS.includes(mode)) throw rgsError(400, "ERR_VAL", `mode must be one of: ${COLOURS.join(", ")}`);
@@ -132,7 +161,7 @@ route("POST", "/wallet/play", ctx => {
 		throw rgsError(400, "ERR_VAL", `amount must be a positive integer multiple of ${STEP_BET}`);
 	}
 	if (amount < MIN_BET || amount > MAX_BET) {
-		throw rgsError(400, "ERR_GLE", `amount is outside the ${MIN_BET}-${MAX_BET} limit`);
+		throw rgsError(400, "ERR_VAL", "invalid amount");
 	}
 	if (active.has(session.playerId)) throw rgsError(400, "ERR_VAL", "A round is already in progress");
 	if (amount / MICRO_PER_CENT > toCents(session.balance)) throw rgsError(400, "ERR_IPB", "Insufficient balance");

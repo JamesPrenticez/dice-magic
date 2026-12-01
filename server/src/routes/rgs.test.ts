@@ -15,9 +15,15 @@ import "./session.ts";
 import "./debug.ts";
 import "./rgs.ts";
 
-const { base, call, newSession } = startTestServer(3041);
+const { base, call, newSession: mintSession } = startTestServer(3041);
 
 const rgs = (path: string, body: unknown) => call("POST", path, { body });
+/** A session that has authenticated, as every game does first: the RGS refuses other calls before that. */
+const newSession = async () => {
+	const session = await mintSession();
+	await rgs("/wallet/authenticate", { sessionID: session.sessionToken });
+	return session;
+};
 const play = (sessionID: string, mode: string, amount: number | string = 1_000_000) =>
 	rgs("/wallet/play", { sessionID, mode, amount });
 
@@ -42,13 +48,47 @@ describe("wallet endpoints", () => {
 		assert.deepEqual(json.balance, { amount: 1_000_000_000, currency: "USD" });
 		assert.equal(json.config.stepBet, 10_000);
 		assert.ok(json.config.betLevels.includes(1_000_000));
-		assert.equal(json.round, null);
+		assert.equal("round" in json, false); // only present while a round is unfinished
+		assert.equal(json.config.gameModes.length, 4);
+		assert.equal(json.config.jurisdiction.disabledSpacebar, false);
 	});
 
-	test("an unknown session is ERR_IS", async () => {
+	test("an unknown session is ERR_VAL", async () => {
 		const { status, json } = await rgs("/wallet/balance", { sessionID: "nope" });
 		assert.equal(status, 400);
-		assert.equal(json.error, "ERR_IS");
+		assert.equal(json.error, "ERR_VAL");
+	});
+
+	test("every call before authenticate is ERR_VAL", async () => {
+		const { sessionToken } = await mintSession();
+		for (const [path, body] of [
+			["/wallet/balance", {}],
+			["/wallet/play", { mode: "red", amount: 1_000_000 }],
+			["/wallet/end-round", {}]
+		] as const) {
+			const { status, json } = await rgs(path, { sessionID: sessionToken, ...body });
+			assert.deepEqual([status, json.error], [400, "ERR_VAL"], path);
+		}
+	});
+
+	test("play can be told to fail like the real RGS: limits, slow down, bets paused", async () => {
+		const { sessionToken: id } = await newSession();
+		const arm = (playError: string | null) => call("POST", "/api/debug/simulate", { body: { playError } });
+		await arm("ERR_GLE");
+		assert.deepEqual([(await play(id, "red")).status, (await play(id, "red")).json.error], [400, "ERR_GLE"]);
+		await arm("ERR_ACT");
+		assert.deepEqual([(await play(id, "red")).status, (await play(id, "red")).json.error], [429, "ERR_ACT"]);
+		await arm("PAUSED");
+		const paused = await fetch(`${base}/wallet/play`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ sessionID: id, mode: "red", amount: 1_000_000 })
+		});
+		assert.equal(paused.status, 423);
+		assert.equal((await rgs("/wallet/balance", { sessionID: id })).status, 200); // balance still works
+		await arm(null);
+		assert.equal((await play(id, "red")).status, 200);
+		assert.equal((await call("POST", "/api/debug/simulate", { body: { playError: "nope" } })).status, 400);
 	});
 
 	test("play validates mode, amount, limits and balance", async () => {
@@ -56,8 +96,8 @@ describe("wallet endpoints", () => {
 		assert.equal((await play(id, "pink")).json.error, "ERR_VAL");
 		assert.equal((await play(id, "red", 1_000_001)).json.error, "ERR_VAL");
 		assert.equal((await play(id, "red", 0)).json.error, "ERR_VAL");
-		assert.equal((await play(id, "red", 1_000_000_000)).json.error, "ERR_GLE");
-		assert.equal((await play(id, "red", 10_000)).json.error, "ERR_GLE");
+		assert.equal((await play(id, "red", 1_000_000_000)).json.error, "ERR_VAL"); // outside the bet levels
+		assert.equal((await play(id, "red", 10_000)).json.error, "ERR_VAL");
 		const broke = await newSession();
 		await call("POST", "/api/debug/reset-balance", { body: { balance: "0.50" } });
 		assert.equal((await play(broke.sessionToken, "red")).json.error, "ERR_IPB");

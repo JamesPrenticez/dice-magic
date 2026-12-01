@@ -26,6 +26,7 @@ const sample = (overrides: Partial<DieSample> = {}): DieSample => ({
 	quaternion: [1, 0, 0, 0],
 	visible: true,
 	state: "normal",
+	radius: 1.8,
 	...overrides
 });
 
@@ -53,6 +54,14 @@ it("poses each die from its sample, in the sim frame, and draws", () => {
 	expect(scene.dice[0].quaternion.toArray()).toEqual([0.5, 0.5, 0.5, 0.5]);
 	expect(scene.dice[1].visible).toBe(false);
 	expect(renderer.render).toHaveBeenCalledOnce();
+});
+
+it("scales each die to the radius its round was simulated with", () => {
+	const scene = make();
+	scene.render([sample({ radius: 2 }), sample({ radius: 1.8 }), sample(), sample()]);
+
+	expect(scene.dice[0].scale.x).toBeCloseTo(2 / 1.8);
+	expect(scene.dice[1].scale.x).toBeCloseTo(1);
 });
 
 it("makes the winners glow and fades the eliminated", () => {
