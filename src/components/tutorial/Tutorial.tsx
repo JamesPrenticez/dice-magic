@@ -1,7 +1,9 @@
 import { type ReactNode, useEffect, useState } from "react";
-import styled, { keyframes } from "styled-components";
+import styled, { css, keyframes } from "styled-components";
 
 import gloveImg from "@assets/gloves/glove-point-down.webp";
+import { AudioSection } from "@components/bottom-bar/audio-section";
+import { MasterVolume } from "@components/bottom-bar/master-volume";
 import { Dot } from "@components/round-hud/Dot";
 import { Button, Checkbox, IconButton } from "@game-ui";
 import { useNow } from "@hooks/useNow";
@@ -16,8 +18,8 @@ import { KNOCKOUT_ROUND, LAND_S, SCORE_ROUND } from "./demoRound";
 
 const COLOURS = ["red", "green", "blue", "purple"] as const;
 
-/** Centred under the arena (the card is kept short so the dice stay in view). */
-const Card = styled.div`
+/** Where the card sits; the volume anchor reuses it so the popout can line up with the card. */
+const cardBox = css`
 	position: fixed;
 	left: 50%;
 	bottom: var(--spacing-md);
@@ -26,6 +28,23 @@ const Card = styled.div`
 	width: min(44rem, calc(100vw - var(--spacing-md) * 2));
 	height: 30rem;
 	max-height: 55dvh;
+
+	@media ${breakpoint.tablet} {
+		bottom: var(--spacing-lg);
+		width: min(64rem, calc(100vw - var(--spacing-md) * 2));
+	}
+
+	@media ${breakpoint.landscape} {
+		bottom: var(--spacing-sm);
+		height: 16rem;
+		max-height: none;
+		width: min(110rem, calc(100vw - var(--spacing-md) * 2));
+	}
+`;
+
+/** Centred under the arena (the card is kept short so the dice stay in view). */
+const Card = styled.div`
+	${cardBox}
 	overflow-y: auto;
 	display: flex;
 	flex-direction: column;
@@ -47,17 +66,8 @@ const Card = styled.div`
 		font-weight: 700;
 	}
 
-	@media ${breakpoint.tablet} {
-		bottom: var(--spacing-lg);
-		width: min(64rem, calc(100vw - var(--spacing-md) * 2));
-	}
-
 	/* Landscape has width but not height: lesson on the left, controls on the right, along the bottom. */
 	@media ${breakpoint.landscape} {
-		bottom: var(--spacing-sm);
-		height: 16rem;
-		max-height: none;
-		width: min(110rem, calc(100vw - var(--spacing-md) * 2));
 		flex-direction: row;
 		gap: var(--spacing-lg);
 		padding: var(--spacing-sm) var(--spacing-md);
@@ -233,6 +243,28 @@ const Glove = styled.span`
 	}
 `;
 
+/* Top left of the card; the card is fixed, so this positions against it. */
+const Corner = styled.div`
+	position: absolute;
+	top: var(--spacing-sm);
+	left: var(--spacing-sm);
+	z-index: 1;
+`;
+
+/* The card scrolls, which would clip a popout inside it: this invisible twin of the card holds it just above. */
+const VolumeAnchor = styled.div`
+	${cardBox}
+	pointer-events: none;
+`;
+
+/* Same spot as on the main bottom bar: above it, at its left edge. */
+const Volume = styled(MasterVolume)`
+	&& {
+		bottom: calc(100% + var(--spacing-sm));
+		left: 0;
+	}
+`;
+
 const Footer = styled.div`
 	display: flex;
 	flex-direction: column;
@@ -375,6 +407,7 @@ const SLIDES: { title: string; body: ReactNode; round: DiceRound | null | undefi
  */
 export function Tutorial() {
 	const [index, setIndex] = useState(0);
+	const [volumeOpen, setVolumeOpen] = useState(false);
 	const skipTutorial = useGameStore(s => s.skipTutorial);
 	const setSkipTutorial = useGameStore(s => s.setSkipTutorial);
 	const setPhase = useGameStore(s => s.setPhase);
@@ -394,37 +427,47 @@ export function Tutorial() {
 	useEffect(() => () => useRoundStore.getState().clearRound(), []);
 
 	return (
-		<Card role="dialog" aria-label="How to play">
-			<Lesson key={index}>
-				<Title>{slide.title}</Title>
-				{slide.body}
-			</Lesson>
-			<Footer>
-				<Progress>
-					<IconButton
-						aria-label="Previous"
-						icon={<Chevron points="15,5 8,12 15,19" />}
-						disabled={index === 0}
-						onClick={() => setIndex(index - 1)}
-					/>
-					<Pips aria-hidden="true">
-						{SLIDES.map((s, i) => (
-							<Pip key={s.title} $active={i === index} />
-						))}
-					</Pips>
-					<IconButton
-						aria-label="Forward"
-						icon={<Chevron points="9,5 16,12 9,19" />}
-						disabled={last}
-						onClick={() => setIndex(index + 1)}
-					/>
-				</Progress>
-				<Button onClick={() => (last ? setPhase("game") : setIndex(index + 1))}>{last ? "Play" : "Next"}</Button>
-				<Remember>
-					<Checkbox value={skipTutorial} onValueChange={setSkipTutorial} aria-label="Don't show again" />
-					Don't show again
-				</Remember>
-			</Footer>
-		</Card>
+		<>
+			<Card role="dialog" aria-label="How to play">
+				<Corner>
+					<AudioSection onOpenVolume={() => setVolumeOpen(true)} />
+				</Corner>
+				<Lesson key={index}>
+					<Title>{slide.title}</Title>
+					{slide.body}
+				</Lesson>
+				<Footer>
+					<Progress>
+						<IconButton
+							aria-label="Previous"
+							icon={<Chevron points="15,5 8,12 15,19" />}
+							disabled={index === 0}
+							onClick={() => setIndex(index - 1)}
+						/>
+						<Pips aria-hidden="true">
+							{SLIDES.map((s, i) => (
+								<Pip key={s.title} $active={i === index} />
+							))}
+						</Pips>
+						<IconButton
+							aria-label="Forward"
+							icon={<Chevron points="9,5 16,12 9,19" />}
+							disabled={last}
+							onClick={() => setIndex(index + 1)}
+						/>
+					</Progress>
+					<Button onClick={() => (last ? setPhase("game") : setIndex(index + 1))}>{last ? "Play" : "Next"}</Button>
+					<Remember>
+						<Checkbox value={skipTutorial} onValueChange={setSkipTutorial} aria-label="Don't show again" />
+						Don't show again
+					</Remember>
+				</Footer>
+			</Card>
+			{volumeOpen && (
+				<VolumeAnchor>
+					<Volume onClose={() => setVolumeOpen(false)} />
+				</VolumeAnchor>
+			)}
+		</>
 	);
 }
