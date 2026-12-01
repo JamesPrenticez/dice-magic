@@ -10,6 +10,11 @@ test.afterEach(async ({ page }) => {
 	await forceWinner(page); // clears the override
 });
 
+/** Closes the debug menu: on a portrait phone it covers the Bet button. */
+async function closeDebug(page: Page) {
+	await page.getByRole("button", { name: "Debug", exact: true }).click();
+}
+
 /** Opens the debug menu, sets the two drop-downs and presses Force. */
 async function force(page: Page, winner: string | null, bonus: string | null) {
 	await page.goto("/");
@@ -27,6 +32,7 @@ for (const [label, tier, multiplier, announced] of [
 	test(`forcing a ${label} deals one, pays ${multiplier}x and announces it`, async ({ page }) => {
 		await force(page, null, label);
 		await expect(page.getByRole("status").filter({ hasText: "forcing" })).toHaveText(`forcing ${label}`);
+		await closeDebug(page);
 
 		const { round } = await placeBet(page, "red");
 
@@ -42,6 +48,7 @@ for (const [label, tier, multiplier, announced] of [
 test("forcing a winner from the drop-down makes that colour win, so a bet on another loses", async ({ page }) => {
 	await force(page, "Green", null);
 	await expect(page.getByRole("status").filter({ hasText: "forcing" })).toHaveText("forcing green");
+	await closeDebug(page);
 
 	const { round } = await placeBet(page, "purple");
 

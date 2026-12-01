@@ -6,7 +6,7 @@ import { defineConfig, devices } from "@playwright/test";
 // itself — copy that pattern if the project has a backend to boot too).
 export default defineConfig({
 	testDir: "./e2e",
-	testIgnore: "**/multi/**", // the multiplayer specs run under playwright.multi.config.ts
+	testIgnore: ["**/multi/**", "**/staging/**"], // these run under playwright.multi.config.ts and playwright.staging.config.ts
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 2 : 0,
