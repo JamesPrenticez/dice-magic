@@ -2,6 +2,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import styled, { keyframes } from "styled-components";
 
 import gloveImg from "@assets/gloves/glove-point-down.webp";
+import { AudioSection } from "@components/bottom-bar/audio-section";
+import { MasterVolume } from "@components/bottom-bar/master-volume";
 import { Dot } from "@components/round-hud/Dot";
 import { Button, Checkbox, IconButton } from "@game-ui";
 import { useNow } from "@hooks/useNow";
@@ -233,6 +235,28 @@ const Glove = styled.span`
 	}
 `;
 
+/* The card scrolls, which would clip an absolute popover: pin it above the card instead (heights match Card's). */
+const Volume = styled(MasterVolume)`
+	&& {
+		position: fixed;
+		left: 50%;
+		transform: translateX(-50%);
+		bottom: calc(min(30rem, 55dvh) + var(--spacing-md) + var(--spacing-sm));
+	}
+
+	@media ${breakpoint.tablet} {
+		&& {
+			bottom: calc(min(30rem, 55dvh) + var(--spacing-lg) + var(--spacing-sm));
+		}
+	}
+
+	@media ${breakpoint.landscape} {
+		&& {
+			bottom: calc(16rem + var(--spacing-sm) * 2);
+		}
+	}
+`;
+
 const Footer = styled.div`
 	display: flex;
 	flex-direction: column;
@@ -375,6 +399,7 @@ const SLIDES: { title: string; body: ReactNode; round: DiceRound | null | undefi
  */
 export function Tutorial() {
 	const [index, setIndex] = useState(0);
+	const [volumeOpen, setVolumeOpen] = useState(false);
 	const skipTutorial = useGameStore(s => s.skipTutorial);
 	const setSkipTutorial = useGameStore(s => s.setSkipTutorial);
 	const setPhase = useGameStore(s => s.setPhase);
@@ -418,6 +443,7 @@ export function Tutorial() {
 						disabled={last}
 						onClick={() => setIndex(index + 1)}
 					/>
+					<AudioSection onOpenVolume={() => setVolumeOpen(true)} />
 				</Progress>
 				<Button onClick={() => (last ? setPhase("game") : setIndex(index + 1))}>{last ? "Play" : "Next"}</Button>
 				<Remember>
@@ -425,6 +451,7 @@ export function Tutorial() {
 					Don't show again
 				</Remember>
 			</Footer>
+			{volumeOpen && <Volume onClose={() => setVolumeOpen(false)} />}
 		</Card>
 	);
 }
