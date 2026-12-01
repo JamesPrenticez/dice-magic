@@ -53,7 +53,7 @@ export function setMasterVolume(value: number) {
 	Howler.volume(value);
 }
 
-/** Howler queues a play() made before the browser's first-tap audio unlock, so no retry is needed here. */
+/** Howler queues a decoded sound's play() made before the browser's first-tap audio unlock; a streamed track needs the retry in `playMusic`. */
 export function setMuted(value: boolean) {
 	Howler.mute(value);
 }
@@ -74,6 +74,8 @@ export function playMusic(src?: string) {
 		if (!next.playing()) {
 			next.volume(0);
 			next.play();
+			// A streamed (html5) track that autoplay blocked is not retried by Howler: start it once audio unlocks.
+			next.once("playerror", () => next.once("unlock", () => track === next && !next.playing() && next.play()));
 		}
 		next.fade(next.volume(), 1, FADE_MS);
 	}
