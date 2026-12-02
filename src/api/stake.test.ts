@@ -122,7 +122,7 @@ describe("initSession", () => {
 
 		await api.initSession();
 
-		expect(expired).toHaveBeenCalledOnce();
+		expect(expired).not.toHaveBeenCalled(); // boot replaces the session itself; a phase reset would strand the loader
 		expect(bodyOf(2)).toEqual({ sessionID: "fresh" });
 	});
 

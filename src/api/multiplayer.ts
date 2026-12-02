@@ -7,7 +7,7 @@ import type { Balance, CurrentResponse, PlayResult, SessionResponse, StartMessag
 import type { MpBalanceResponse, MpPlayResponse, RoundMessage } from "@type/multiplayer";
 
 import { createDebugApi } from "./debug";
-import { ApiError, notifySessionExpired, postInit, requestJson } from "./shared";
+import { ApiError, notifySessionExpired, postInit, requestJson, whileBooting } from "./shared";
 
 // Persisted so a page reload restores the session instead of minting a new one.
 // Same key as the Stake adapter (stake.ts): both modes share one server session, hence one wallet.
@@ -79,7 +79,9 @@ export async function getCurrent(): Promise<CurrentResponse> {
 }
 
 /** Boot-time session bring-up: the URL's token, else a stored one that still works, else a fresh dev session. */
-export async function initSession(): Promise<CurrentResponse> {
+export const initSession = (): Promise<CurrentResponse> => whileBooting(bringUpSession);
+
+async function bringUpSession(): Promise<CurrentResponse> {
 	if (adoptSessionTokenFromUrl()) return getCurrent();
 	if (sessionToken) {
 		try {

@@ -7,7 +7,24 @@ export function setOnSessionExpired(fn: () => void) {
 	onSessionExpired = fn;
 }
 
-export const notifySessionExpired = () => onSessionExpired?.();
+let muted = false;
+
+export const notifySessionExpired = () => {
+	if (!muted) onSessionExpired?.();
+};
+
+/**
+ * Runs the boot-time session bring-up. A stored session the server no longer knows (a restarted host) is replaced
+ * inside it, so the expiry must not reset the phase to "loading": nothing would ever advance it again.
+ */
+export async function whileBooting<T>(boot: () => Promise<T>): Promise<T> {
+	muted = true;
+	try {
+		return await boot();
+	} finally {
+		muted = false;
+	}
+}
 
 export class ApiError extends Error {
 	constructor(
