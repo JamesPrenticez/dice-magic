@@ -24,7 +24,7 @@ import type {
 import type { ReplayParams } from "@utils/replay";
 
 import { createDebugApi } from "./debug";
-import { ApiError, notifySessionExpired, postInit, requestJson } from "./shared";
+import { ApiError, notifySessionExpired, postInit, requestJson, whileBooting } from "./shared";
 
 // Persisted so a page reload restores the session instead of minting a new one. Stake launches the game with
 // `?sessionID=` in the URL, which wins; the stored ID is only the dev mock's own.
@@ -148,7 +148,9 @@ export async function getCurrent(): Promise<CurrentResponse> {
  * Boot-time session bring-up. In order: the `?sessionID=` Stake launched us with; else a stored one that still
  * works; else (dev mock) mint a fresh session. Always resolves to the authoritative current state.
  */
-export async function initSession(): Promise<CurrentResponse> {
+export const initSession = (): Promise<CurrentResponse> => whileBooting(bringUpSession);
+
+async function bringUpSession(): Promise<CurrentResponse> {
 	const fromUrl = new URLSearchParams(window.location.search).get("sessionID");
 	if (fromUrl) {
 		setSession(fromUrl);

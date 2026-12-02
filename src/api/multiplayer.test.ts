@@ -68,7 +68,7 @@ describe("session", () => {
 
 		await api.initSession();
 
-		expect(expired).toHaveBeenCalledOnce();
+		expect(expired).not.toHaveBeenCalled(); // boot replaces the session itself; a phase reset would strand the loader
 		expect(localStorage.getItem(TOKEN_KEY)).toBe("fresh");
 	});
 });

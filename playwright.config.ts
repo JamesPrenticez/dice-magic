@@ -7,7 +7,8 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
 	testDir: "./e2e",
 	testIgnore: ["**/multi/**", "**/staging/**"], // these run under playwright.multi.config.ts and playwright.staging.config.ts
-	fullyParallel: true,
+	fullyParallel: false,
+	workers: 1, // the forced outcome and the wallet are server-wide, so specs in different files cannot share the server
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 2 : 0,
 	reporter: "html",
