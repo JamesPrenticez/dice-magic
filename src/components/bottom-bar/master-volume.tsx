@@ -85,7 +85,7 @@ const Slider = styled.input`
 `;
 
 /** The master-volume popover above the audio button. Closes after 3s untouched, or on a click elsewhere. */
-export const MasterVolume = ({ onClose }: { onClose: () => void }) => {
+export const MasterVolume = ({ onClose, className }: { onClose: () => void; className?: string }) => {
 	const muted = useAudioStore(s => s.muted);
 	const volume = useAudioStore(s => s.masterVolume);
 	const setVolume = useAudioStore(s => s.setMasterVolume);
@@ -109,6 +109,7 @@ export const MasterVolume = ({ onClose }: { onClose: () => void }) => {
 	return (
 		<Panel
 			ref={panel}
+			className={className}
 			onMouseEnter={stopTimer}
 			onMouseLeave={startTimer}
 			onTouchStart={stopTimer}
